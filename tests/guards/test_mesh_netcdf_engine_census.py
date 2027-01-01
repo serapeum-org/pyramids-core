@@ -49,7 +49,6 @@ RENAMED_ON_MESH_ENGINE: dict[str, tuple[str, str]] = {
     ),
     "glyph.histogram": ("glyph.plot_histogram", "the distribution, drawn"),
     "glyph.vector_field": ("glyph.plot_vector_field", "a pair of components, drawn"),
-    "spatial.align": ("spatial.regrid", "this data on another object's cells"),
     "spatial.fill_gaps": (
         "analysis.fill_na_spatial",
         "each gap filled from the nearest value",

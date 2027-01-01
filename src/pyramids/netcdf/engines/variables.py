@@ -20,7 +20,8 @@ own GDAL plumbing (`_writable_root_group` / `_replace_raster` /
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, Sequence
+import re
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -28,6 +29,7 @@ import numpy as np
 import pandas as pd
 from osgeo import gdal, osr
 
+from pyramids.base._axes import AXIS_NAMES
 from pyramids.base._band_axes import BandAxes
 from pyramids.base._dataframe_grid import (
     check_no_duplicate_index,
@@ -36,10 +38,12 @@ from pyramids.base._dataframe_grid import (
     reshape_to_grid,
     value_columns,
 )
+from pyramids.base._domain import is_no_data
 from pyramids.base._dtypes import (
+    gdal_to_numpy_dtype,
     numpy_to_gdal_dtype,
 )
-from pyramids.base._errors import FileFormatNotSupportedError
+from pyramids.base._errors import FileFormatNotSupportedError, NoDataValueError
 from pyramids.base._packing import (
     _is_identity_packing,
     write_packing,
@@ -75,12 +79,13 @@ from pyramids.netcdf.cf import (
     CF_CONVENTIONS_WRITTEN,
     _apply_md_array_attrs,
     build_coordinate_attrs,
+    srs_from_wkt,
     srs_to_grid_mapping,
     write_attributes_to_md_array,
     write_global_attributes,
 )
 from pyramids.netcdf.dimensions import COLUMN_AXIS, ROW_AXIS, ClassicDimensionInfo
-from pyramids.netcdf.utils import _make_room, is_cf_time_units
+from pyramids.netcdf.utils import _make_room, _read_attributes, is_cf_time_units
 
 logger = logging.getLogger(__name__)
 
@@ -353,9 +358,9 @@ class _Variables(_Engine["NetCDFBase"]):
                 this container unchanged with nothing said.
 
         Warns:
-            UserWarning: A variable's time dimension holds other dates than this container's
-                dimension of that name, so it was copied onto one of its own, which the
-                message names.
+            UserWarning: A variable's dimension holds other labels or dates than this
+                container's dimension of that name, so it was copied onto one of its own,
+                which the message names.
         """
         self._copy_variables(dataset, variable_name, copy=copy)
 
@@ -406,26 +411,25 @@ class _Variables(_Engine["NetCDFBase"]):
         else:
             dst, dst_rg = nc._writable_root_group()
 
+        copied = []
         for var in names_to_copy:
             # Group-qualified names reach here from the variable
             # enumeration, so resolve through the helper that walks them.
             md_arr = open_mdarray(var_rg, var)
             if md_arr is None:
                 _refuse_unresolved_source(dataset, var_rg, var)
-            if (
-                keep_groups
-                and "/" in var
-                and not _is_dimension_coordinate(var_rg, var, md_arr)
-            ):
-                # A coordinate goes where its dimension is, which is the root of a result.
-                target_name = var
-            else:
-                _make_room(dst_rg, var.rpartition("/")[2])
-                # If the variable name already exists in the destination dataset,
-                # use a suffixed name to avoid overwriting the original.
-                existing = dst_rg.GetMDArrayNames() or []
-                target_name = _free_target_name(var, existing)
+            is_a_coordinate = _is_dimension_coordinate(var_rg, var, md_arr)
+            # A coordinate goes where its dimension is, which is the root of a result.
+            in_its_group = keep_groups and not is_a_coordinate
+            target_name = _name_of_the_copy(dst_rg, var, in_its_group)
             nc._add_md_array_to_group(dst_rg, target_name, md_arr, follow)
+            if not is_a_coordinate:
+                copied.append((md_arr, target_name))
+        for md_arr, target_name in copied:
+            # An operation that carries what is beside its grids has made the axes itself.
+            nc._turn_with_axes(
+                md_arr, open_mdarray(dst_rg, target_name), to_bare=not keep_groups
+            )
 
         if not in_place:
             nc._replace_raster(dst)
@@ -559,6 +563,10 @@ class _Variables(_Engine["NetCDFBase"]):
         nc._invalidate_caches()
 
 
+#: Stands for an argument that was left out, where `None` has a meaning.
+_NOTHING: Any = object()
+
+
 def _is_dimension_coordinate(rg: Any, name: str, md_arr: Any) -> bool:
     """Whether ``name`` is the coordinate variable of a dimension, not a variable of its own.
 
@@ -635,6 +643,26 @@ def _refuse_group_qualified(name: str, method: str, extra_args: str = "") -> Non
             f"group. Open the group first: "
             f"nc.get_group({group!r}).{method}({leaf!r}{extra_args})."
         )
+
+
+def _name_of_the_copy(group: gdal.Group, name: str, in_its_group: bool) -> str:
+    """The name that a variable gets in another store, and room for it there.
+
+    Args:
+        group: The group that it is copied into.
+        name: Its name, with the group that it is in.
+        in_its_group: Whether it goes into a group of that name again.
+
+    Returns:
+        str: `name` for a variable that stays in its group. Otherwise the last part of it, with a
+        suffix when that is taken, so that nothing is overwritten.
+    """
+    if in_its_group and "/" in name:
+        target = name
+    else:
+        _make_room(group, name.rpartition("/")[2])
+        target = _free_target_name(name, group.GetMDArrayNames() or [])
+    return target
 
 
 def _names_to_copy(dataset: Any, variable_name: str | None) -> list[str]:
@@ -1813,6 +1841,243 @@ def _write_grid_mapping(rg: Any, md_arr: Any, srse: Any) -> None:
     gm_params["grid_mapping_name"] = gm_name
     write_attributes_to_md_array(crs_arr, gm_params)
     write_attributes_to_md_array(md_arr, {"grid_mapping": gm_var_name})
+
+
+def _write_crs_of_variables(nc: NetCDFBase, wkt: str) -> None:
+    """Give the gridded variables of a container one CRS, or take theirs away.
+
+    The arrays, the grid mapping they name and the axes of the map are then as in a container that
+    is made with that CRS.
+
+    Args:
+        nc: The container.
+        wkt: The CRS, or an empty string for none.
+    """
+    group: gdal.Group = nc._working_group()
+    arrays = list(_arrays_on_a_grid(nc, nc._readable_variable_names(group)).values())
+    srs = srs_from_wkt(wkt)
+    _drop_grid_mappings(group, arrays)
+    if srs is None:
+        for array in arrays:
+            array.SetSpatialRef(None)
+    elif arrays:
+        _make_room(group, "spatial_ref")
+        _write_grid_mapping(group, arrays[0], srs)
+        for array in arrays[1:]:
+            write_attributes_to_md_array(array, {"grid_mapping": "spatial_ref"})
+        for array in arrays:
+            attach_srs(array, srs)
+        for labels in _map_axes_of(arrays):
+            _write_axis_of_crs(labels, bool(srs.IsGeographic()))
+    _forget_global_crs(nc)
+
+
+def _arrays_on_a_grid(nc: NetCDFBase, names: Iterable[str]) -> dict[str, gdal.MDArray]:
+    """The arrays of a container that lie on a grid.
+
+    With those on axes whose names say nothing, such as the wind of a WRF file.
+
+    Args:
+        nc: The container.
+        names: The variables to choose from.
+
+    Returns:
+        dict[str, gdal.MDArray]: The arrays, by name.
+    """
+    group: gdal.Group = nc._working_group()
+    gridded = set(nc._spatial_variable_names(group))
+    arrays = {
+        name: open_mdarray(group, name)
+        for name in names
+        if name in gridded or nc._looks_like_a_grid(group, name)
+    }
+    return {name: array for name, array in arrays.items() if array is not None}
+
+
+def _drop_grid_mappings(group: gdal.Group, arrays: list[gdal.MDArray]) -> None:
+    """Delete the grid mappings of some arrays, and the attribute that names them.
+
+    `spatial_ref` goes in any case. No variable may name it any more, for `variables.set` does not.
+
+    Args:
+        group: The group that the arrays are read from.
+        arrays: The arrays.
+    """
+    linked = {"spatial_ref"}
+    for array in arrays:
+        named = _read_attributes(array).get("grid_mapping")
+        if named is not None:
+            linked |= set(re.findall(r"[^\s:]+", str(named)))
+            array.DeleteAttribute("grid_mapping")
+    for name in linked:
+        mapping = open_mdarray(group, name)
+        if mapping is not None and not mapping.GetDimensions():
+            group.DeleteMDArray(name)
+
+
+def _map_axes_of(arrays: list[gdal.MDArray]) -> list[gdal.MDArray]:
+    """The coordinates of the axes of the map that some arrays lie on, each once.
+
+    Args:
+        arrays: The arrays.
+
+    Returns:
+        list[gdal.MDArray]: The coordinates.
+    """
+    dimensions = {
+        dimension.GetFullName(): dimension
+        for array in arrays
+        for dimension in array.GetDimensions()
+        if dimension.GetName().lower() in AXIS_NAMES
+    }
+    labels = [one.GetIndexingVariable() for one in dimensions.values()]
+    return [one for one in labels if one is not None]
+
+
+def _write_no_data_of_variables(
+    nc: NetCDFBase, value: Any, *, replaces: Any = _NOTHING
+) -> None:
+    """Declare one no-data value on the data variables of a container that lie on a grid.
+
+    Args:
+        nc: The container, whose arrays are changed.
+        value: The value, or `None` to take the label away.
+        replaces: The value of the cells that become `value`, `None` for those that are NaN. When
+            it is left out, no cell is changed.
+
+    Raises:
+        NoDataValueError: A variable cannot hold `value`, or the container is a file that has its
+            cells already. Then nothing is changed.
+        ValueError: One of the two is a list, or there is no value for the cells.
+    """
+    if (
+        np.ndim(value)
+        or np.ndim(replaces)
+        or (value is None and replaces is not _NOTHING)
+    ):
+        raise ValueError(
+            f"A container takes one no-data value for all of its variables, got {value!r}"
+            + ("." if replaces is _NOTHING else f" for {replaces!r}.")
+        )
+    arrays = _arrays_on_a_grid(nc, nc.variable_names)
+    stored = {name: _as_stored(value, array, name) for name, array in arrays.items()}
+    for name, array in arrays.items():
+        if replaces is not _NOTHING:
+            cells = array.ReadAsArray()
+            cells[is_no_data(cells, replaces)] = stored[name]
+            array.Write(cells)
+        _declare_no_data(array, stored[name], name)
+    _forget_the_old_no_data(nc, list(arrays))
+
+
+def _declare_no_data(array: gdal.MDArray, value: Any, name: str) -> None:
+    """Write the no-data value of an array, or take it away.
+
+    Args:
+        array: The array.
+        value: The value in the type of the array, or `None`.
+        name: Its name, for the message.
+
+    Raises:
+        NoDataValueError: The array is in a file, which cannot get another one.
+    """
+    try:
+        if value is None:
+            array.DeleteNoDataValue()
+        else:
+            array.SetNoDataValueDouble(float(value))
+    except RuntimeError as error:
+        raise NoDataValueError(
+            f"A netCDF file cannot get another no-data value for {name!r}, which has its cells "
+            f"already. Set it on `nc.copy()`, or write another file with "
+            f"`nc.bands.change_no_data_value(new, old, path=...)`."
+        ) from error
+
+
+def _as_stored(value: Any, array: gdal.MDArray, name: str) -> Any:
+    """A no-data value in the type of an array.
+
+    Args:
+        value: The value, or `None`.
+        array: The array.
+        name: Its name, for the message.
+
+    Returns:
+        Any: The value, which a cell of the array can be equal to.
+
+    Raises:
+        NoDataValueError: The type has no such value.
+    """
+    stored = None
+    if value is not None:
+        kind = np.dtype(gdal_to_numpy_dtype(array.GetDataType().GetNumericDataType()))
+        number = float(value)
+        whole = np.issubdtype(kind, np.integer)
+        limits = np.iinfo(kind) if whole else np.finfo(kind)
+        fits = limits.min <= number <= limits.max and (number.is_integer() or not whole)
+        if not fits and (whole or np.isfinite(number)):
+            raise NoDataValueError(
+                f"{name!r} holds {kind.name} and cannot have the no-data value {value}."
+            )
+        stored = kind.type(number)
+    return stored
+
+
+def _forget_the_old_no_data(nc: NetCDFBase, names: list[str] | None = None) -> None:
+    """Delete the attribute `missing_value`, which names the no-data value of before.
+
+    Args:
+        nc: The container, whose arrays are changed.
+        names: The variables. `None` for all data variables.
+    """
+    group: gdal.Group = nc._working_group()
+    for name in nc.variable_names if names is None else names:
+        array = open_mdarray(group, name)
+        if array is not None:
+            said = _read_attributes(array)
+            for attribute in [one for one in said if one.lower() == "missing_value"]:
+                array.DeleteAttribute(attribute)
+    nc._invalidate_caches()
+    nc._restore_stamped_grid()
+
+
+def _write_axis_of_crs(labels: gdal.MDArray, is_geographic: bool) -> None:
+    """Make the attributes of an axis of the map agree with a CRS.
+
+    Args:
+        labels: The coordinate of the axis.
+        is_geographic: Whether the CRS is in degrees.
+    """
+    wanted = build_coordinate_attrs(labels.GetName(), is_geographic)
+    said = {**_read_attributes(labels), "units": labels.GetUnit()}
+    said = {name: value for name, value in said.items() if value}
+    if said.get("standard_name", wanted.get("standard_name")) == wanted.get(
+        "standard_name"
+    ):
+        # What a file says of its axis is kept, such as `km`.
+        wanted = {name: value for name, value in wanted.items() if name not in said}
+    for name in set(wanted) & set(_read_attributes(labels)):
+        labels.DeleteAttribute(name)
+    if "units" in wanted and labels.GetUnit():
+        labels.SetUnit("")
+    write_attributes_to_md_array(labels, wanted)
+
+
+def _forget_global_crs(nc: NetCDFBase) -> None:
+    """Delete the CRS that pyramids keeps among the global attributes of some files.
+
+    `NetCDFBase._crs_from_global_attrs` reads it when the variables have none, so a CRS that is
+    replaced or cleared would come back from there.
+
+    Args:
+        nc: The container.
+    """
+    root = nc._root_group_ref()
+    attributes = {} if root is None else _read_attributes(root)
+    if "geotransform" in map(str.lower, attributes):
+        for name in attributes:
+            if name.lower() in ("crs_wkt", "epsg"):
+                root.DeleteAttribute(name)
 
 
 def _is_dask_array(obj: Any) -> bool:

@@ -15,7 +15,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from numbers import Number, Real
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, Unpack, cast
+from typing import TYPE_CHECKING, Any, Literal, TypeVar, Unpack, cast
 
 import geopandas as gpd
 import numpy as np
@@ -1012,6 +1012,10 @@ def _numeric_scalar(other: Real) -> Any:
     return other if ordinary else float(other)
 
 
+#: An engine, for the method that builds one.
+_E = TypeVar("_E")
+
+
 class Dataset(RasterBase):
     """Single-band or multi-band raster dataset (GeoTIFF, etc.).
 
@@ -1170,55 +1174,68 @@ class Dataset(RasterBase):
                 self._stamp_no_data(band, resolved)
                 self._no_data_value[index - 1] = resolved
 
+    def _engine(self, engine: Callable[[Any], _E]) -> _E:
+        """The engine behind an accessor such as `ds.terrain`.
+
+        `NetCDFBase` overrides it, for a store has engines of its own.
+
+        Args:
+            engine: The class of the engine.
+
+        Returns:
+            An engine on this dataset.
+        """
+        return engine(self)
+
     @property
     def io(self) -> _IO:
         """I/O engine: read/write arrays, files, bytes, overviews, tiles (``ds.io``)."""
-        return _IO(self)
+        return self._engine(_IO)
 
     @property
     def spatial(self) -> _Spatial:
         """Spatial engine: crop, align, reproject, resample, warp (``ds.spatial``)."""
-        return _Spatial(self)
+        return self._engine(_Spatial)
 
     @property
     def bands(self) -> _Bands:
         """Bands engine: band add/select, metadata, units, scale/offset, palette (``ds.bands``)."""
-        return _Bands(self)
+        return self._engine(_Bands)
 
     @property
     def analysis(self) -> _Analysis:
         """Analysis engine: stats, masks, value transforms, focal/zonal, resampling maths."""
-        return _Analysis(self)
+        return self._engine(_Analysis)
 
     @property
     def cell(self) -> _Cell:
         """Cell engine: cell geometry and pixel-index <-> map-coordinate conversions (``ds.cell``)."""
-        return _Cell(self)
+        return self._engine(_Cell)
 
     @property
     def vector(self) -> _Vector:
         """Vector engine: raster-to-vector conversion -- polygons, contours, clusters (``ds.vector``)."""
-        return _Vector(self)
+        return self._engine(_Vector)
 
     @property
     def cog(self) -> _COG:
         """COG engine: Cloud-Optimized GeoTIFF write/validate/inspect and decimated reads (``ds.cog``)."""
-        return _COG(self)
+        return self._engine(_COG)
 
     @property
     def georef(self) -> _Georef:
         """Georeferencing engine: GCPs, RPCs, geolocation arrays, orthorectify (``ds.georef``)."""
-        return _Georef(self)
+        return self._engine(_Georef)
 
     @property
     def terrain(self) -> _Terrain:
         """Terrain engine: slope, aspect, hillshade and terrain-RGB export (`ds.terrain`)."""
-        return _Terrain(self)
+        return self._engine(_Terrain)
 
     @property
     def glyph(self) -> _Glyph:
         """Plotting engine (via cleopatra): plot, histogram, vector_field, animate (`ds.glyph`)."""
-        return _Glyph(self)
+        return self._engine(_Glyph)
 
     def _read_array(self, *args, **kwargs):
         """Internal polymorphic read.
@@ -1824,6 +1841,13 @@ class Dataset(RasterBase):
             opts.get("percentile"),
         )
 
+    def _spread_crs(self) -> None:
+        """Hand a CRS that was just set on to what the dataset holds.
+
+        A raster has it on its bands, so there is nothing to do. `NetCDFBase` overrides it, for
+        the variables of a container have a CRS of their own.
+        """
+
     def _spend_packing(self) -> None:
         """Forget the packing once a compute has replaced the values with physical ones.
 
@@ -2367,8 +2391,7 @@ class Dataset(RasterBase):
         `ds / 1` is deliberately not one of them — true division widens an integer
         band to `float64` everywhere else, and absorbing it would make this the one
         division that does not. The short-circuit also runs before anything reads a
-        band, so a NetCDFBase root container answers `c + 0` with a copy where `c * 2`
-        raises its container guard — see :func:`_is_identity`.
+        band — see :func:`_is_identity`.
 
         `bool` is declined deliberately: `True` is a `Real` equal to `1`, and
         `ds * True` silently succeeding reads as a caller's bug. So is a complex
@@ -2429,10 +2452,9 @@ class Dataset(RasterBase):
             if _is_identity(op, scalar):
                 # `ds + 0` and `ds * 1` are no-ops, so they answer with the raster
                 # unchanged -- the same short-circuit `__radd__` and `__rmul__` apply
-                # from the left. It runs before anything touches a band, so a NetCDFBase
-                # root container answers with a copy where `c * 2` raises its
-                # container guard: `sum([container])` has always worked that way, and
-                # absorbing from one side only is what this exists to prevent.
+                # from the left. It runs before anything touches a band: `sum([container])`
+                # has always worked that way, and absorbing from one side only is what this
+                # exists to prevent.
                 # Without it the two spellings of one commutative
                 # expression disagree: `combine` would widen `ds + 0.0` from `int16` to
                 # `float64` where `0.0 + ds` is a byte-identical copy, and `ds + 0`
@@ -3505,6 +3527,7 @@ class Dataset(RasterBase):
             - Use this method to change the `no_data_value` attribute to match the value that is stored in the cells.
             - To change the values of the cells, to the new no_data_value, use the
               `bands.change_no_data_value` method.
+            - On a whole NetCDF store a scalar goes to every gridded variable.
 
         See Also:
             - Dataset.bands.change_no_data_value: Change the No Data Value.
@@ -3531,6 +3554,17 @@ class Dataset(RasterBase):
         else:
             for i in range(self.band_count):
                 self.bands._change_no_data_value_attr(i, value)
+            self._spread_no_data_value(value)
+
+    def _spread_no_data_value(self, value: Any) -> None:
+        """Hand a no-data value that was just set on to what the dataset holds.
+
+        A raster has it on its bands, so there is nothing to do. `NetCDFBase` overrides it, for
+        the variables of a container have one each.
+
+        Args:
+            value: The value.
+        """
 
     @property
     def metadata(self):

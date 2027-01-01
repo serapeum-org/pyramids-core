@@ -123,7 +123,7 @@ class TestTheAuxiliaryDropWarning:
         assert "convert_calendar()" in message, f"should name the member: {message}"
         assert "qc" in message, f"should name the auxiliary: {message}"
         assert "'time'" in message, f"should name the dimension: {message}"
-        assert "qc" not in converted.variable_names, (
+        assert "qc" not in converted._readable_variable_names(), (
             f"the auxiliary should be gone, got {converted.variable_names}"
         )
 
@@ -814,7 +814,7 @@ class TestAReversingCutDoesNotMisalignAuxiliaries:
         with pytest.warns(UserWarning):
             reversed_cut = container.isel(time=slice(None, None, -1))
 
-        assert "qc" not in reversed_cut.variable_names, (
+        assert "qc" not in reversed_cut._readable_variable_names(), (
             f"the auxiliary must not survive a reversal, got {reversed_cut.variable_names}"
         )
 

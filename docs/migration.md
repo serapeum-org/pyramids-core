@@ -280,8 +280,7 @@ A handful are renames rather than relocations, so search for these by name:
   Pass `clip=True` explicitly: the old members clamped to the grid, `rowcol` does not by default.
 - `ds.select_bands([...])` → `ds.bands.select([...])`.
 - `ds.warped_view(crs)` → `ds.to_crs(crs, ..., multithread=True)`. On a `NetCDFBase` container, call
-  `to_crs` on the container itself; `spatial.to_crs` refuses a root container because the lazy warp needs a
-  single variable.
+  `to_crs` on the container itself.
 - `DatasetCollection.read_multiple_files(...)` → `DatasetCollection.from_files(...)`. This is not a kwarg
   rename: `with_order=True` with a `file_name_data_fmt` becomes `date_format=`, ordering without dates
   becomes `order_regex=`, and the two are mutually exclusive. `start`/`end` take `datetime` objects now,
@@ -1507,6 +1506,76 @@ replace the georeference wholesale.
 ## netcdf
 
 ### unreleased
+
+**The methods of a raster work on every variable of a store, or say that they need one.** A store has the engines of a
+raster, and most of their methods failed on it with an unclear error, or gave an empty table
+([#2161](https://github.com/serapeum-org/pyramids-core/issues/2161)).
+
+- These change the data or the grid, and give a store with every variable changed: `analysis.apply`, `combine`,
+  `fill_domain`, `fillna`, `round`, `astype` and `sieve`, `spatial.crop`, `resample`, `to_crs`, `align` and
+  `wrap_longitude`, `sortby`, and the operators, such as `nc * 2` and `nc_a - nc_b`. Two stores are combined by the
+  names of their variables. An operation on the values leaves the 2-D coordinates of a curvilinear grid and the quality
+  flags as they are. `analysis.clip`, which worked on a store before, cut them off as well.
+- All others raise a `ValueError` that names a variable to use. Some of them used to answer: `analysis.stats()`,
+  `analysis.sample(...)`, `cog.point(...)` and `bands.checksum()` with an empty result, `spatial.same_grid(...)` with
+  `False`, and `io.to_stac_item(...)` with the box of an empty raster. Call them on `nc.get_variable(name)`.
+- `sortby` leaves out a series along the dimension that it sorts, such as `expver`, with a warning, for it would no
+  longer fit.
+
+**The no-data value of a store reaches its variables.** `nc.bands.change_no_data_value(new, old)` and
+`nc.no_data_value = value` changed nothing in the variables of a store, and gave no error
+([#2160](https://github.com/serapeum-org/pyramids-core/issues/2160)). The first now changes the label and the cells of
+every gridded variable, and the second the label only, as on a raster. Both raise a `NoDataValueError` when a variable
+of integers cannot hold the value, and name it. What has no grid, such as a series, is left as it is.
+
+**A crop to a box keeps every cell that the box overlaps, as `Dataset.spatial.crop` does.** On a variable, a store and a
+`DatasetCollection`, `crop(bbox=...)` kept the cells whose centre lies in the box, so the same box gave fewer cells than
+on a raster ([#2159](https://github.com/serapeum-org/pyramids-core/issues/2159)). With cells of one degree and the box
+`(1.6, 1.6, 4.4, 4.4)`:
+
+```python
+nc.crop(bbox=(1.6, 1.6, 4.4, 4.4), epsg=4326).get_variable("t").shape
+# Before
+(1, 2, 2)
+# After, as for the raster
+(1, 4, 4)
+```
+
+Pass `touch=False` for the cells of before. A crop to a polygon is unchanged, and so is one of a curvilinear grid.
+
+**What lies along the latitude keeps its place.** Many files store their rows from the south, and a result has them from
+the north. A series on that axis, such as `lat_bnds` or a zone for each row, was copied as it was. So after `isel`,
+`reduce`, `cumsum` and the others the value of the south was at the label of the north. `variables.add` did the same
+with a variable between a file and a result of it. The cells are turned with the axis now.
+
+**The result of an operation along a dimension says what its variables are.** `isel`, `reduce`, `cumsum`, `concat` and
+the others dropped the `units`, the `long_name` and the other attributes of every variable of a store, and all but the
+selections did so for a single variable ([#2152](https://github.com/serapeum-org/pyramids-core/issues/2152)). They are
+kept now, except where they no longer hold. A mean keeps the unit, a variance and a count do not, and a `valid_range`
+goes when the values are others. `concat` and `merge` keep what all the parts say.
+
+One list changes with it. `coordinates` and `ancillary_variables` are two of those attributes, so an auxiliary
+coordinate such as `expver` in an ERA5 file, or a quality flag such as `DQF` in a GOES file, is no longer listed as a
+variable of the result. It is still there, as it is in the source:
+
+```python
+store.variable_names                                  # ['t2m']
+# Before
+store.rolling("valid_time", 2).variable_names         # ['expver', 't2m']
+# After
+store.rolling("valid_time", 2).variable_names         # ['t2m']
+store.rolling("valid_time", 2).get_variable("expver")  # as before
+```
+
+**A CRS that is set on a store reaches its variables.** `nc.spatial.set_crs(epsg=32636)`, `nc.epsg = 32636` and
+`nc.crs = wkt` changed the store object only, so a variable, a copy and a saved file kept the CRS from before, or none
+([#2155](https://github.com/serapeum-org/pyramids-core/issues/2155)). They all have it now, and `set_crs(crs="")` takes
+it away from all of them. A store whose axes are in degrees still reads as EPSG:4326 after that, by its axes.
+
+**Two axes of one name are only joined when they have the same labels.** With `depth = [1, 2]` in the group `a` and
+`depth = [8, 9]` in `b`, a result had both series on `[1, 2]`, for only dates were compared
+([#2153](https://github.com/serapeum-org/pyramids-core/issues/2153)). The second one is now on a `depth_2` of its own,
+and a warning says so. The same goes for `variables.add`.
 
 **The result of an operation on a store with groups keeps the groups.** `crop`, `to_crs`, `resample`, `isel`, `reduce`
 and the others gave a result whose variable was called `sensor/w` but lay at the root, so it could neither be read by

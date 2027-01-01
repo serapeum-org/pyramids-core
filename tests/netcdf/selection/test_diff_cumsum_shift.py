@@ -217,7 +217,7 @@ class TestDiff:
         container = NetCDFBase.read_file(str(ERA5_T2M))
         with pytest.warns(UserWarning, match=r"diff\(\) dropped auxiliary"):
             result = container.diff("valid_time")
-        assert "expver" not in result.variable_names, result.variable_names
+        assert "expver" not in result._readable_variable_names()
 
     @pytest.mark.parametrize(
         ("kwargs", "error", "match"),
@@ -353,7 +353,7 @@ class TestCumsum:
         with warnings.catch_warnings():
             warnings.simplefilter("error", UserWarning)
             result = container.cumsum("valid_time")
-        assert "expver" in result.variable_names, result.variable_names
+        assert "expver" in result._readable_variable_names()
         source = container.get_variable("t2m")
         variable = result.get_variable("t2m")
         assert variable._band_dim_values_map == source._band_dim_values_map
@@ -448,7 +448,7 @@ class TestShift:
         with warnings.catch_warnings():
             warnings.simplefilter("error", UserWarning)
             result = container.shift("valid_time", 1)
-        assert "expver" in result.variable_names, result.variable_names
+        assert "expver" in result._readable_variable_names()
 
     @pytest.mark.parametrize(
         ("kwargs", "error", "match"),

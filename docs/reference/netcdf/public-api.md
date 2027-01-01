@@ -1,7 +1,7 @@
 # `NetCDFBase` — the shared NetCDF public API
 
 A one-line map of every public member the `NetCDFBase` base class itself defines — inherited unchanged by both
-concrete types, `NetCDF` (the container) and `Variable` — 138 in all: 101 methods, 28 properties,
+concrete types, `NetCDF` (the container) and `Variable` — 139 in all: 102 methods, 28 properties,
 8 classmethods and 1 staticmethod, plus the four mapping dunders (`__getitem__`, `__contains__`, `__iter__`,
 `__len__`). `concat` and `merge` are counted among the methods: each is callable on the class
 (`NetCDF.concat([a, b], dim)`) and on a cube (`a.concat([b], dim)`, which joins the
@@ -47,6 +47,20 @@ Two concrete shapes share this base, and several members behave differently acro
   describes the file.
 - a **Variable** — what `get_variable` / `variables[name]` / `sel` / `selection.subset` return; `band_count >= 1`;
   behaves as a single raster.
+
+They have the same methods. What one does on a container depends on what it gives:
+
+| The method | On a container | Examples |
+|------------|----------------|----------|
+| changes the data or the grid | works on every variable, and gives a new container | `crop`, `nc * 2` |
+| gives an array, a table or a file | needs one variable, and says so | `terrain.slope`, `cog.to_cog` |
+| manages the file | works on the container only | `get_variable`, `variables.remove` |
+
+A variable without a grid, such as the bounds of the time, is carried through unchanged. An operation on the values also
+leaves the 2-D coordinates and the quality flags as they are, and it names the variables on staggered axes that it
+leaves out. A few methods that change the data still need one variable: `analysis.where`, `analysis.map_blocks`,
+`analysis.match_histogram`, `analysis.percentile_stretch`, `analysis.proximity`, `bands.convert_units` and
+`vector.translate`.
 
 ---
 
@@ -208,6 +222,7 @@ A variable with no raster plane is the exception — see each member's docstring
 | `crop()`        | Crops by polygon mask, raster mask, or bbox tuple. `chunks=` is Variable only.      |
 | `to_crs()`      | Reprojects the dataset to another CRS.                                              |
 | `resample()`    | Resamples to a different cell size.                                                 |
+| `align()`       | Puts it on the grid of another raster, variable or container.                       |
 
 `crop()` keeps the cells whose centre the polygon or the box holds. `crop(..., all_touched=True)` keeps every cell that
 it touches ([more](../dataset/spatial.md#which-cells-a-polygon-keeps)). A curvilinear grid gives the centres of its
@@ -258,7 +273,7 @@ Adding, replacing, removing and renaming a variable go through the `variables` m
 
 | Member          | What it does                                                                   |
 |-----------------|--------------------------------------------------------------------------------|
-| `combine()`     | Combines two rasters cell by cell, keeping the band dimensions. Variable only. |
+| `combine()`     | Combines two rasters cell by cell, or the variables of two containers by name. |
 | `animate()`     | Animates a variable along a dimension — the named form of `plot(animate=)`.    |
 | `plot()`        | Plots a 2-D slice — `selectors`, `facet`, `axes`, `animate`, `chunks`, colour. |
 | `stats()`       | Per-band summary statistics. Variable only.                                    |

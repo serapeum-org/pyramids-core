@@ -448,8 +448,8 @@ class TestStretchedDimensionsDropStaleAuxiliaries:
         with pytest.warns(UserWarning, match="span the broadcast dimension 'lev'"):
             lifted = nc.broadcast_like(donor)
 
-        assert "hyam" not in lifted.variable_names
-        assert "hybm" not in lifted.variable_names
+        assert "hyam" not in lifted._readable_variable_names()
+        assert "hybm" not in lifted._readable_variable_names()
 
     def test_an_unchanged_dimension_keeps_its_auxiliaries(self):
         """Only the dimensions whose length actually changed cost anything.
@@ -583,15 +583,14 @@ class TestBroadcastLikeOnAContainer:
 
 
 class TestWhatAContainerBroadcastCosts:
-    """The documented costs are pinned, including the one that collides with set_coords."""
+    """What a store keeps, and what it is refused for."""
 
-    def test_it_discards_the_coordinate_partition(self):
-        """`_apply_per_variable` does not carry attributes, `coordinates` among them.
+    def test_it_keeps_the_coordinate_partition(self):
+        """`coordinates` is carried with the other attributes of the variable (#2152).
 
         Test scenario:
-            A store with an `expver` auxiliary coordinate comes back from an identity
-            broadcast with no auxiliary coordinates at all, so a promotion made before
-            broadcasting is lost. Documented on `broadcast_like`; pinned here.
+            A store with an `expver` auxiliary coordinate still has it as one after an
+            identity broadcast, so a promotion made before broadcasting is not lost.
         """
         nc = NetCDFBase.read_file(str(CLASSIC_CUBE), open_as_multi_dimensional=True)
         roles = nc.metadata.cf.classifications or {}
@@ -601,7 +600,8 @@ class TestWhatAContainerBroadcastCosts:
         after = nc.broadcast_like(donor)
 
         kept = (after.metadata.cf.classifications or {}).values()
-        assert "auxiliary_coordinate" not in kept
+        assert "auxiliary_coordinate" in kept
+        assert after.variable_names == nc.variable_names
 
     def test_two_gridless_containers_are_refused_not_crashed(self):
         """Both placeholders match, so the grid check passes and the fan-out must refuse.

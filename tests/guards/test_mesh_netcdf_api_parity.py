@@ -649,10 +649,13 @@ ENGINE_BASELINE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ('variable_name', 'how', 'time_index', 'skipna', 'q'),
     ),
     "spatial.crop": (
-        ('mask', 'touch', 'bbox', 'epsg', 'all_touched'),
+        ('mask', 'touch', 'bbox', 'epsg', 'all_touched', 'path'),
         ('mask', 'touch', 'bbox', 'epsg'),
     ),
-    "spatial.resample": (('cell_size', 'method'), ('freq', 'how', 'skipna', 'q')),
+    "spatial.resample": (
+        ('cell_size', 'method', 'path'),
+        ('freq', 'how', 'skipna', 'q'),
+    ),
     "spatial.to_crs": (
         (
             'crs',
@@ -662,6 +665,7 @@ ENGINE_BASELINE: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             'bbox',
             'multithread',
             'to_epsg',
+            'path',
         ),
         ('crs', 'to_epsg'),
     ),
@@ -989,6 +993,10 @@ SHOULD_EXIST_ON_MESH: dict[str, str] = {
 RENAMED_ON_MESH: dict[str, tuple[str, str]] = {
     # #1855 removed the first two renames by aligning the names. These five were checked for #1885:
     # the capability is on the mesh, and a second name for it would add nothing.
+    "align": (
+        "regrid",
+        "`mesh.spatial.regrid(target)`: this data on another object's cells",
+    ),
     "chunk": (
         "open_mfdataset",
         "`open_mfdataset(path, chunks=...)` reads one file lazily too",

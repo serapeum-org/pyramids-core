@@ -19,7 +19,7 @@ import warnings
 import weakref
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol, TextIO, Unpack, cast
+from typing import TYPE_CHECKING, Any, Protocol, TextIO, TypeVar, Unpack, cast
 
 import numpy as np
 import pandas as pd
@@ -2785,45 +2785,13 @@ class _NetCDFIO(_IO):
 
 
 class _NetCDFAnalysis(_Analysis):
-    """The :class:`~pyramids.dataset.engines.analysis._Analysis` engine, container-aware for clip.
+    """The :class:`~pyramids.dataset.engines.analysis._Analysis` engine of a NetCDF variable.
 
-    `_Analysis.clip` works on a single raster and refuses a container, because the
-    container fan-out could not carry a value-transforming operation safely (the
-    rebuild re-stamps the source's packing recipe over the transformed values,
-    #1858). The fan-out now takes a `value_preserving` flag, so a container
-    `clip` can fan out over every variable with that flag `False` — reading
-    physical values and skipping the re-stamp — instead of refusing. Every other
-    read and every non-container receiver keeps the base `_Analysis` path.
+    It is the one of a raster. A whole store has `_StoreAnalysis`, which runs its methods on every
+    variable.
     """
 
     _ds: NetCDFBase
-
-    def clip(
-        self,
-        min: Any = None,
-        max: Any = None,
-        bound_names: tuple[str, str] = ("min", "max"),
-    ) -> Dataset:
-        """Clamp every variable of a container, or the single raster otherwise.
-
-        A container (`_is_md_array` and not a `_is_subset` variable) fans `clip`
-        out over its spatial variables with `value_preserving=False`; anything
-        else — a single variable or a plain raster — uses the base `_Analysis.clip`
-        unchanged. `bound_names` carries the caller's bound spelling (e.g. a CLI's
-        `--lower`/`--upper`) through to the validation messages, defaulting to
-        `min`/`max`.
-        """
-        owner = self._ds
-        if getattr(owner, "_is_md_array", False) and not getattr(
-            owner, "_is_subset", False
-        ):
-            clipped = owner._apply_to_all_variables(
-                "analysis.clip",
-                {"min": min, "max": max, "bound_names": bound_names},
-                value_preserving=False,
-            )
-            return cast("Dataset", clipped)
-        return super().clip(min, max, bound_names=bound_names)
 
 
 class _NetCDFGlyph(_Glyph):
@@ -2939,6 +2907,10 @@ class _NetCDFGlyph(_Glyph):
             **kwargs,
         )
         return result
+
+
+#: An engine, for the method that builds one.
+_E = TypeVar("_E")
 
 
 class NetCDFBase(CFHistoryMixin, Dataset):
@@ -4291,12 +4263,36 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # rather than naming `Dataset`, so an intermediate class that overrides
         # the setter is not skipped.
         super(NetCDFBase, type(self)).epsg.fset(self, value)  # type: ignore[attr-defined]
+        self._spread_crs()
         # Both derived caches are now stale: the borrowed container CRS, and the
         # memoised resolution flag that would otherwise pin the old answer.
         self._container_crs_cache = None
         self._crs_cache = None
         self.__dict__.pop("_cf_crs_cache", None)
         self._epsg_resolved = False
+
+    def _spread_no_data_value(self, value: Any) -> None:
+        """Declare a no-data value that was set on this container on each gridded variable.
+
+        Only the label changes, as on a raster (#2160).
+
+        Args:
+            value: The value, or `None` for none.
+        """
+        if self._is_root_container:
+            _variables._write_no_data_of_variables(self, value)
+
+    def _spread_crs(self) -> None:
+        """Write the CRS that was just set on this container on each of its gridded variables.
+
+        They have a CRS of their own, and all that is made from the container goes by theirs
+        (#2155). Without a CRS on the container they lose theirs as well.
+        """
+        if self._is_root_container:
+            _variables._write_crs_of_variables(self, self._raster.GetProjection())
+            self._invalidate_caches()
+            # The grid is the one from before.
+            self._restore_stamped_grid()
 
     def _get_epsg(self) -> int | None:
         """EPSG code, or ``None`` for a geostationary CRS.
@@ -6362,6 +6358,25 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             **kwargs,
         )
 
+    def _engine(self, engine: Callable[[Any], _E]) -> _E:
+        """The engine behind an accessor, which is another one for a whole store.
+
+        A store has no cells of its own, so its engines work on every variable or say that they
+        need one (:mod:`~pyramids.netcdf.engines._on_a_store`). A variable has the ones given.
+
+        Args:
+            engine: The class of the engine of a variable.
+
+        Returns:
+            An engine on this store or variable.
+        """
+        if self.band_count == 0:
+            # A cycle: `netcdf.engines._on_a_store` extends the engines of `netcdf.netcdf`.
+            from pyramids.netcdf.engines._on_a_store import engine_of_a_store
+
+            engine = engine_of_a_store(engine)
+        return engine(self)
+
     @property
     def io(self) -> _NetCDFIO:
         """I/O engine (`nc.io`): the reads and writes a NetCDF needs — see :class:`_NetCDFIO`.
@@ -6370,23 +6385,17 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         chunk, goes through the MDArray reader (#1697), and a `.nc` write keeps the variable's
         name and dimensions (#1860). Everything else is the inherited `_IO` behaviour.
         """
-        return _NetCDFIO(self)
+        return self._engine(_NetCDFIO)
 
     @property
     def glyph(self) -> _NetCDFGlyph:
         """Plotting engine (`nc.glyph`), by variable and dimension — see :class:`_NetCDFGlyph`."""
-        return _NetCDFGlyph(self)
+        return self._engine(_NetCDFGlyph)
 
     @property
     def analysis(self) -> _NetCDFAnalysis:
-        """Analysis engine (``nc.analysis``), container-aware for clip — see :class:`_NetCDFAnalysis`.
-
-        Overrides :attr:`Dataset.analysis` to return a :class:`_NetCDFAnalysis`, so a
-        container-wide ``clip`` fans out over every variable (value-transform safe)
-        instead of being refused (#1858). Every other member, and every
-        non-container receiver, is the inherited ``_Analysis`` behaviour.
-        """
-        return _NetCDFAnalysis(self)
+        """Analysis engine (`nc.analysis`) — see :class:`_NetCDFAnalysis`."""
+        return self._engine(_NetCDFAnalysis)
 
     # NetCDFBase adds a leading `variable` selector (and unpack/bbox/masked
     # options) on top of the RasterBase read_array contract; the wider
@@ -7620,8 +7629,14 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             reports its own.
         """
         result_rg = result._working_group()
+        # A dimension that is there without a coordinate has none in the source either.
         taken = (
-            set(result_rg.GetMDArrayNames() or []) if result_rg is not None else set()
+            {
+                *(result_rg.GetMDArrayNames() or []),
+                *(one.GetName() for one in result_rg.GetDimensions() or []),
+            }
+            if result_rg is not None
+            else set()
         )
         names = self._aux_dimension_coordinate_names(
             self._working_group(), aux_vars, taken
@@ -8225,7 +8240,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         path=None,
         *,
         warn_demoted=True,
-        value_preserving=True,
     ):
         """Apply a spatial operation to every gridded variable in the container.
 
@@ -8243,7 +8257,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             path: Write the result to this file instead of building it in memory.
             warn_demoted: Whether to warn about a variable that is carried through although it
                 looks like a grid.
-            value_preserving: `False` for an operation that changes values, such as `clip`.
 
         Returns:
             NetCDFBase: New container with the operation applied to every gridded
@@ -8279,12 +8292,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         self._warn_demoted_variables(rg, aux_vars, operation, warn_demoted)
 
         if path is not None:
-            # The streaming slab writer carries the source's packing recipe, so it
-            # is only correct for a value-preserving op (crop / to_crs / resample).
-            # No value-transforming caller passes a `path` today — `clip` fans out
-            # eagerly — so this branch always runs value-preserving; a future
-            # streaming value-transform would need the same `value_preserving`
-            # threading here (#1858).
+            # The streaming slab writer carries the source's packing recipe too, so it is
+            # only for an operation that keeps the values (crop / to_crs / resample).
             return self._to_file_via_stream_or_eager(
                 operation, op_kwargs, spatial_vars, aux_vars, path
             )
@@ -8294,7 +8303,6 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             aux_vars,
             operation,
             op_kwargs,
-            value_preserving=value_preserving,
         )
 
     @staticmethod
@@ -8379,7 +8387,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         return scalar
 
     def _fan_out_eager(
-        self, spatial_vars, aux_vars, operation, op_kwargs, value_preserving=True
+        self,
+        spatial_vars,
+        aux_vars,
+        operation,
+        op_kwargs,
     ) -> NetCDFBase:
         """Build an in-memory container by applying ``operation`` to each spatial variable.
 
@@ -8388,12 +8400,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         unchanged. This is the historical eager fan-out — the ``path=None`` default of
         :meth:`_apply_to_all_variables`.
 
-        ``value_preserving`` says whether ``operation`` leaves values unchanged. ``True``
-        (crop / to_crs / resample) reads the stored counts and re-stamps the source's
-        scale/offset onto the rebuild, so the packing recipe still describes it. ``False``
-        (a value transform such as ``clip``, #1858) reads physical values and skips the
-        re-stamp, since the operation works in physical space and drops the packing — a
-        re-stamp there would scale the result by the source factor (the `3570.25` defect).
+        It is for an operation that moves the values and keeps them, such as crop, to_crs and
+        resample. The stored counts are read, and the source's scale/offset is stamped onto the
+        rebuild, so the packing recipe still describes it. One that changes the values would be
+        scaled by the source factor (#1858). It goes through `_on_the_values`.
         """
         result = None
         for var_name in spatial_vars:
@@ -8404,17 +8414,14 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # variables to 2-D, so re-expand when the variable carried a
             # band/time/level dim originally.
             #
-            # `unpack` follows `value_preserving`: a value-preserving op keeps the
-            # stored counts (`unpack=False`) and `_carry_variable_attrs` re-stamps
+            # `unpack=False` keeps the stored counts: `_carry_variable_attrs` re-stamps
             # the source scale/offset below, so the array written here has to be
-            # the counts that recipe describes. A value transform reads physical
-            # values (`unpack=True`) and the re-stamp is skipped, so the rebuild
-            # holds the transformed values with no packing declared over them.
+            # the counts that recipe describes.
             # `squeeze=True` keeps the classic flattened `(bands, rows, cols)` this rebuild's
             # `unflatten_band_axes` expects, rather than the dimension-preserving default a
             # variable now returns (#1241); the compensation below then stays the inverse of
             # GDAL's flatten exactly as before.
-            var_arr = var_result.read_array(unpack=not value_preserving, squeeze=True)
+            var_arr = var_result.read_array(unpack=False, squeeze=True)
             if var_arr.ndim == 2 and var._band_dim_name is not None:
                 var_arr = np.expand_dims(var_arr, axis=0)
             # Un-flatten the band axes back to one axis per band dimension — the
@@ -8483,9 +8490,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 # preserves. Written in place rather than re-stamped through
                 # `set_variable`, which would write the array a second time and
                 # drop the `grid_mapping` that `from_array` just added.
-                NetCDFBase._carry_variable_attrs(
-                    result, var_name, var, value_preserving=value_preserving
-                )
+                NetCDFBase._carry_variable_attrs(result, var_name, var)
             else:
                 # Subsequent variables: drop into the existing container through
                 # the classic-raster `Dataset.from_array`, which reads at most a
@@ -8517,9 +8522,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 result.variables.set(var_name, ds, copy=False)
                 # After it, since the attributes name the dimensions that it has made. Not
                 # before as well: GDAL ignores a second write to an attribute in memory.
-                NetCDFBase._carry_variable_attrs(
-                    result, var_name, var, value_preserving=value_preserving
-                )
+                NetCDFBase._carry_variable_attrs(result, var_name, var)
 
         self._carry_aux_variables(cast("NetCDFBase", result), aux_vars, operation)
         self._carry_aux_dimension_coordinates(
@@ -8530,7 +8533,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
     @staticmethod
     def _carry_variable_attrs(
-        container: NetCDFBase, var_name: str, source: Any, value_preserving: bool = True
+        container: NetCDFBase, var_name: str, source: Any
     ) -> None:
         """Copy a source variable's own CF attributes and packing onto a rebuild.
 
@@ -8563,16 +8566,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             container: The freshly built container holding `var_name`.
             var_name: Name of the variable to stamp.
             source: The variable the attributes and packing are copied from.
-            value_preserving: Whether the operation left values unchanged. `True`
-                re-stamps the source's `scale_factor` / `add_offset` (the rebuild
-                holds stored counts). `False` (a value transform such as `clip`,
-                #1858) skips the packing: the rebuild already holds physical
-                values, so re-stamping would scale them by the source factor. CF
-                attributes (`long_name`, `standard_name`, …) are carried either way.
         """
         attrs = dict(getattr(source, "_variable_attrs", {}) or {})
-        scale = getattr(source, "_scale", None) if value_preserving else None
-        offset = getattr(source, "_offset", None) if value_preserving else None
+        scale = getattr(source, "_scale", None)
+        offset = getattr(source, "_offset", None)
         rg = (
             container._working_group()
             if attrs or scale is not None or offset is not None
@@ -8621,8 +8618,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # From the layout, which a plain raster that stands in for a variable has too.
             bands = getattr(source, "_band_axes", BandAxes()).names
             before = [*bands, *axes] if len(bands) + 2 == len(now) else axes
+            # One that the result still has is not renamed, only moved, as by `transpose`.
             renamed = {
-                old: new for old, new in zip(before, now[-len(before) :]) if old != new
+                old: new
+                for old, new in zip(before, now[-len(before) :])
+                if old not in now
             }
         return {
             name: NetCDFBase._rewritten_attribute_value(name, value, renamed)
@@ -8644,6 +8644,24 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         md_arr = open_mdarray(rg, var_name)
         return md_arr is None or md_arr.GetDataType().GetClass() == gdal.GEDTC_NUMERIC
 
+    def _looks_like_a_grid(self, rg: Any, name: str) -> bool:
+        """Whether a variable is likely to lie on the map, though its axes are not recognised.
+
+        Args:
+            rg: The working group of the store.
+            name: The variable.
+
+        Returns:
+            bool: `True` for numbers on two axes or more that are not known to be of another kind,
+            as `U(Time, bottom_top, south_north, west_east_stag)` of a WRF file.
+        """
+        unknown = [
+            one
+            for one in self._variable_dim_names(rg, name)
+            if one.lower() not in _NONSPATIAL_AXIS_NAMES
+        ]
+        return len(unknown) >= 2 and self._declares_numeric(rg, name)
+
     def _warn_demoted_variables(self, rg, aux_vars, operation, warn_demoted) -> None:
         """Warn about auxiliary variables carried through untransformed for lack of spatial axes.
 
@@ -8655,19 +8673,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         grid because of its dtype, not its axes. ``warn_demoted=False`` suppresses the message
         on the eager fallback recursion, which already warned on the outer call.
         """
-        demoted = [
-            n
-            for n in aux_vars
-            if len(
-                [
-                    d
-                    for d in self._variable_dim_names(rg, n)
-                    if d.lower() not in _NONSPATIAL_AXIS_NAMES
-                ]
-            )
-            >= 2
-            and self._declares_numeric(rg, n)
-        ]
+        demoted = [n for n in aux_vars if self._looks_like_a_grid(rg, n)]
         if demoted and warn_demoted:
             warnings.warn(
                 f"{operation}() is carrying {len(demoted)} multi-dimensional "
@@ -9602,6 +9608,45 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             result.variables.set(var_name, ds, copy=False, dim_attrs=dim_attrs)
         return result
 
+    def _describe_variables(self, said: Mapping[str, tuple[Any, dict]]) -> None:
+        """Write the attributes of the variables that an operation has made in this store.
+
+        It comes last, when all that the store will hold is in it. `coordinates` may name a
+        variable that was reduced away, and GDAL warns of each name that it does not find.
+
+        Args:
+            said: `{variable: (the variable it is made from, the attributes that still hold)}`.
+        """
+        group = cast("gdal.Group", self._working_group())
+        for name, (source, attrs) in said.items():
+            array = cast("gdal.MDArray", open_mdarray(group, name))
+            now = [dimension.GetName() for dimension in array.GetDimensions()]
+            attrs = NetCDFBase._attrs_on_axes(source, attrs, now)
+            named = str(attrs.pop("coordinates", None) or "").split()
+            there = [one for one in named if self._is_found_from(name, one)]
+            if there:
+                attrs["coordinates"] = " ".join(there)
+            _apply_md_array_attrs(array, attrs)
+        self._invalidate_caches()
+
+    def _is_found_from(self, variable: str, name: str) -> bool:
+        """Whether a name that a variable gives leads to an array.
+
+        Args:
+            variable: The variable, with the path of its group.
+            name: What it names. It is looked up in that group and in the ones above it.
+
+        Returns:
+            bool: `True` when the store has it.
+        """
+        group = self._working_group()
+        above = variable.split("/")[:-1]
+        places = ("/".join(above[:depth]) for depth in range(len(above), -1, -1))
+        return any(
+            open_mdarray(group, f"{place}/{name}".strip("/")) is not None
+            for place in places
+        )
+
     @stamps_history()
     def to_crs(
         self,
@@ -9692,27 +9737,19 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 "`to_epsg=` is deprecated and will be removed in 0.90.0; use `crs=` "
                 "(it takes any CRS form, not just an EPSG code).",
                 DeprecationWarning,
-                # The caller, past the frame `stamps_history` adds.
-                stacklevel=3,
+                stacklevel=_caller_stacklevel(),
             )
             crs = to_epsg
         if crs is None:
             raise TypeError("to_crs() missing the required CRS argument `crs`")
         if self._is_root_container:
-            # The fan-out dict is built by hand, so a keyword added to this signature does not
-            # reach the per-variable calls unless it is added here too. `cell_size`, `bbox` and
-            # `multithread` arrived with #1645 and were dropped here, which returned the source
-            # resolution with no error and no warning while a variable honoured the same call.
-            result = self._apply_to_all_variables(
-                "to_crs",
-                {
-                    "crs": crs,
-                    "method": method,
-                    "maintain_alignment": maintain_alignment,
-                    "cell_size": cell_size,
-                    "bbox": bbox,
-                    "multithread": multithread,
-                },
+            result = self.spatial.to_crs(  # type: ignore[call-arg]
+                crs,
+                method,
+                maintain_alignment,
+                cell_size=cell_size,
+                bbox=bbox,
+                multithread=multithread,
                 path=path,
             )
         else:
@@ -10407,11 +10444,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
               names instead.
         """
         if self._is_root_container:
-            result = self._apply_to_all_variables(
-                "resample",
-                {"cell_size": cell_size, "method": method},
-                path=path,
-            )
+            result = self.spatial.resample(cell_size, method, path=path)  # type: ignore[call-arg]
         else:
             # resample warps the backing raster; a multidim view can't be window-read by GDAL >= 3.13.
             self._materialize_md_view()
@@ -10420,6 +10453,118 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 method=method,
             )
             result = self._preserve_netcdf_metadata(result)._persist_to(path)
+        return cast("NetCDFBase", result)
+
+    @stamps_history()
+    def align(
+        self, alignment_src: Dataset, *, method: str = DEFAULT_RESAMPLING
+    ) -> NetCDFBase:
+        """Put the dataset on the grid of another one: its CRS, extent, rows, columns and cells.
+
+        On a **root MDIM container** this aligns every variable and returns a new container. On a
+        **variable subset** it aligns that variable. Either keeps its other dimensions, so two
+        cubes of one region can be subtracted or joined after it.
+
+        Args:
+            alignment_src: What to align onto: a raster, a variable, or a container, which stands
+                for the grid of its first gridded variable. Only the grid is taken from it.
+            method: Resampling method, as :meth:`Spatial.align
+                <pyramids.dataset.engines.spatial.Spatial.align>` takes it. Defaults to
+                `"nearest neighbor"`.
+
+        Returns:
+            NetCDFBase: The aligned container or variable.
+
+        Raises:
+            TypeError: `alignment_src` is not a raster.
+            ValueError: `method` is not a resampling method, `alignment_src` is a container without
+                a gridded variable, or this is one.
+            CRSError: This dataset or `alignment_src` has no CRS.
+
+        Notes:
+            The result keeps the data type and the no-data value of this dataset, where
+            `spatial.align` takes the data type of `alignment_src`. Integers without a no-data value
+            become a float, so that a cell which is not covered is a gap. Its spatial axes are named
+            `y` / `x`, as after `resample`.
+
+        Examples:
+            - Put a cube on the coarser grid of another one, and take a date of it:
+
+              ```python
+              >>> import numpy as np
+              >>> from pyramids.netcdf import GeoReference, NetCDF
+              >>> def cube(cell_size, size):
+              ...     return NetCDF.from_array(
+              ...         np.ones((2, size, size), dtype="float32"),
+              ...         geo_ref=GeoReference(
+              ...             top_left_corner=(0.0, 4.0), cell_size=cell_size, epsg=4326
+              ...         ),
+              ...         variable_name="t",
+              ...     )
+              >>> fine, coarse = cube(1.0, 4), cube(2.0, 2)
+              >>> aligned = fine.align(coarse).get_variable("t")
+              >>> aligned.shape
+              (2, 2, 2)
+              >>> aligned.sel(time=1).shape
+              (1, 2, 2)
+
+              ```
+
+            - One variable is aligned on its own, and can then be compared with the other:
+
+              ```python
+              >>> import numpy as np
+              >>> from pyramids.netcdf import GeoReference, NetCDF
+              >>> grids = [
+              ...     GeoReference(top_left_corner=(0.0, 4.0), cell_size=size, epsg=4326)
+              ...     for size in (1.0, 2.0)
+              ... ]
+              >>> fine = NetCDF.from_array(np.full((4, 4), 3.0), geo_ref=grids[0], variable_name="t")
+              >>> coarse = NetCDF.from_array(np.ones((2, 2)), geo_ref=grids[1], variable_name="t")
+              >>> target = coarse.get_variable("t")
+              >>> (fine.get_variable("t").align(target) - target).read_array().tolist()
+              [[2.0, 2.0], [2.0, 2.0]]
+
+              ```
+
+        See Also:
+            - :meth:`interp_like`: Puts the band dimensions of two cubes on one set of labels.
+            - :meth:`resample`: Changes the cell size only.
+        """
+        template = alignment_src
+        if isinstance(template, NetCDFBase) and template._is_root_container:
+            names = template._spatial_variable_names()
+            if not names:
+                raise ValueError(
+                    "align() takes the grid of a gridded variable, and the container to align "
+                    "onto has none."
+                )
+            template = template._require_raster_variable(names[0])
+        if self._is_root_container:
+            result = self.spatial.align(template, method=method)
+        else:
+            # The warp reads windows of the backing raster, as in `resample`.
+            self._materialize_md_view()
+            if isinstance(template, Dataset):
+                # `spatial.align` takes the data type of the target too. A packed one has integers,
+                # so a gap would be a 0 and a value would be rounded or cut off.
+                kind = np.dtype(self.dtype[0])
+                gap = self._storable_no_data(self.no_data_value, np.empty(0, kind))
+                if np.issubdtype(kind, np.integer) and gap is None:
+                    # Nor can this one say that a cell is not covered. The counts fit a float.
+                    kind = np.promote_types(kind, np.float32)
+                template = Dataset._build_dataset(
+                    template.columns,
+                    template.rows,
+                    1,
+                    numpy_to_gdal_dtype(kind),
+                    template.geotransform,
+                    template.crs,
+                    None,
+                )
+            result = self._preserve_netcdf_metadata(
+                self.spatial.align(template, method=method)
+            )
         return cast("NetCDFBase", result)
 
     def isel(self, *, drop: bool = False, **indexers: Any) -> NetCDFBase:
@@ -14984,9 +15129,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         name, type, direction, and size. This lets `_add_md_array_to_group`
         copy a variable into a *different* container's group.
 
-        A **time** dimension is reused only when it also holds the source's dates; otherwise the
-        source's stamps and units get a dimension of their own, with a warning naming it. A name
-        and a length in common gave the copied variable the destination's dates (#2030).
+        A dimension with labels is reused only when it also holds those of the source, and a
+        **time** dimension when it reads them as the same dates; otherwise the source's labels get
+        a dimension of their own, with a warning naming it. A name and a length in common gave the
+        copied variable the destination's dates (#2030), or its depths (#2153).
 
         `follow` names the destination dimension to use for a source dimension, by the source's
         full name, whatever dates it holds: see :meth:`_dimensions_followed`. A name that is not
@@ -15002,6 +15148,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             if target is None:
                 match = existing.get(dim.GetName())
                 chosen = NetCDFBase._time_axis_for(dst_group, dim, match)
+            if target is None and chosen is None:
+                chosen = NetCDFBase._labelled_axis_for(dst_group, dim)
             if chosen is None:
                 chosen = NetCDFBase._same_size_dimension(dst_group, existing, dim)
             existing[chosen.GetName()] = chosen
@@ -15022,9 +15170,13 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             source: The dimension of the array being copied.
 
         Returns:
-            gdal.Dimension: The dimension of that name when it has that length. When it has
-            another, one named `<name>_<size>`, then `<name>_<size>_1` and so on, matching
-            `_get_or_create_dimension`.
+            gdal.Dimension: The dimension of that name when it has that length. Otherwise one named
+            `<name>_<size>`, then `<name>_<size>_1` and so on, matching `_get_or_create_dimension`.
+            An axis without labels that belongs to a group does not share one that has them, for
+            they are said of another group.
+
+        Warns:
+            UserWarning: Such an axis got a name of its own, which the message gives.
         """
         size = source.GetSize()
         base = source.GetName()
@@ -15032,17 +15184,44 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             (base, f"{base}_{size}"),
             (f"{base}_{size}_{suffix}" for suffix in itertools.count(1)),
         )
+        bare = (
+            NetCDFBase._is_of_a_group(source)
+            and base.lower() not in AXIS_NAMES
+            and not NetCDFBase._has_labels(source)
+        )
         name = next(
             one
             for one in candidates
-            if one not in existing or existing[one].GetSize() == size
+            if one not in existing
+            or (
+                existing[one].GetSize() == size
+                and not (bare and NetCDFBase._has_labels(existing[one]))
+            )
         )
+        if bare and name != base and existing[base].GetSize() == size:
+            warnings.warn(
+                f"the axis {base!r} has no labels and the one of the store has, so this one was "
+                f"written as {name!r}. Select on the result under that name.",
+                stacklevel=_caller_stacklevel(),
+            )
         if name in existing:
             return existing[name]
         _make_room(dst_group, name)
         return dst_group.CreateDimension(
             name, source.GetType(), source.GetDirection(), size
         )
+
+    @staticmethod
+    def _is_of_a_group(dimension: gdal.Dimension) -> bool:
+        """Whether a dimension belongs to a group, and not to the root of its file.
+
+        Args:
+            dimension: The dimension.
+
+        Returns:
+            bool: `True` for `/sensor/depth`, and `False` for `/depth`.
+        """
+        return bool(dimension.GetFullName().count("/") > 1)
 
     @staticmethod
     def _time_axis_for(
@@ -15094,8 +15273,88 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         return result
 
     @staticmethod
+    def _has_labels(dimension: gdal.Dimension) -> bool:
+        """Whether a dimension has a coordinate of its own.
+
+        Args:
+            dimension: The dimension.
+
+        Returns:
+            bool: `False` also where GDAL calls another array its coordinate, as `time_bounds` for
+            the two numbers of a pair.
+        """
+        labels = dimension.GetIndexingVariable()
+        return labels is not None and labels.GetName() == dimension.GetName()
+
+    @staticmethod
+    def _labelled_axis_for(
+        dst_group: gdal.Group, source: gdal.Dimension
+    ) -> gdal.Dimension | None:
+        """The destination's dimension with the labels of `source`, created when there is none.
+
+        It is for an axis that is no time, as :meth:`_time_axis_for` is for one.
+
+        Args:
+            dst_group: The group being copied into.
+            source: The dimension of the array being copied.
+
+        Returns:
+            gdal.Dimension | None: `None`, leaving the choice to the name and the length, when
+            `source` has no labels or is an axis of the map, which a result makes itself. So it is
+            when `dst_group` has an axis of that name and length without labels, and `source` is not
+            of a group: a variable that is added to a store goes on the grid of that store.
+
+        Warns:
+            UserWarning: The name stands for other labels, or for a variable, so the axis got a
+                name of its own, which the message gives.
+        """
+        name = source.GetName()
+        labels = source.GetIndexingVariable()
+        result = None
+        existing = {one.GetName(): one for one in dst_group.GetDimensions() or []}
+        shared = (
+            name in existing
+            and existing[name].GetSize() == source.GetSize()
+            and not NetCDFBase._has_labels(existing[name])
+            and not NetCDFBase._is_of_a_group(source)
+        )
+        if (
+            NetCDFBase._has_labels(source)
+            and name.lower() not in AXIS_NAMES
+            and not shared
+        ):
+            values = np.asarray(NetCDFBase._read_band_dim_values(source))
+            # The labels need an array of that name as well. A single value gives way.
+            arrays = set(dst_group.GetMDArrayNames() or [])
+            arrays -= set(_scalar_names(dst_group))
+            taken = {**existing, **dict.fromkeys(arrays)}
+            if name not in taken:
+                result = NetCDFBase._copied_axis(dst_group, source, labels)
+            else:
+                # Without labels an axis holds any, by `_dimension_holds`.
+                labelled = {
+                    one: dimension
+                    for one, dimension in existing.items()
+                    if NetCDFBase._has_labels(dimension)
+                }
+                result = NetCDFBase._dimension_holding(labelled, name, values, None)
+            if result is None:
+                free = NetCDFBase._unused_dimension_name(taken, name, len(values))
+                result = NetCDFBase._copied_axis(dst_group, source, labels, free)
+            if result.GetName() != name:
+                warnings.warn(
+                    f"the store has other values under the name {name!r}, so this axis was "
+                    f"written as {result.GetName()!r}. Select on the result under that name.",
+                    stacklevel=_caller_stacklevel(),
+                )
+        return result
+
+    @staticmethod
     def _copied_axis(
-        dst_group: gdal.Group, source: gdal.Dimension, stamps: gdal.MDArray
+        dst_group: gdal.Group,
+        source: gdal.Dimension,
+        stamps: gdal.MDArray,
+        name: str | None = None,
     ) -> gdal.Dimension:
         """`source` made again in `dst_group` with its coordinate, values and attributes.
 
@@ -15106,11 +15365,12 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             dst_group: The group being copied into, which has no dimension of that name.
             source: The dimension to copy.
             stamps: Its indexing variable.
+            name: What to call it. `None` (default) keeps the name.
 
         Returns:
             gdal.Dimension: The new dimension.
         """
-        name = source.GetName()
+        name = source.GetName() if name is None else name
         _make_room(dst_group, name)
         created = dst_group.CreateDimension(
             name, source.GetType(), source.GetDirection(), source.GetSize()
@@ -15356,6 +15616,59 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         NetCDFBase._recreate_md_array(
             home, leaf, src_mdarray, axes, derive_dtype_from_values=True
         )
+
+    @staticmethod
+    def _turn_with_axes(
+        source: gdal.MDArray, copied: gdal.MDArray, to_bare: bool
+    ) -> None:
+        """Turn the cells of a copied array along each axis of the map that runs the other way.
+
+        Many files store their rows from the south, and a result has them from the north. It is
+        for an array that went from one store to another, once the labels are there as well.
+
+        Args:
+            source: The array it is a copy of.
+            copied: The copy, which is changed.
+            to_bare: Whether an axis without labels in the copy has an order of its own. It has
+                none when it was made for the arrays that are copied. They keep theirs then, so
+                that all on it has one order.
+        """
+        after = copied.GetDimensions()
+        turned = [
+            number
+            for number, axis in enumerate(source.GetDimensions())
+            if axis.GetName().lower() in _Y_DIM_NAMES | _X_DIM_NAMES
+            and (to_bare or NetCDFBase._has_labels(after[number]))
+            and NetCDFBase._run_opposite(axis, after[number])
+        ]
+        if turned and copied.GetDataType().GetClass() == gdal.GEDTC_STRING:
+            # Only a list of texts gets here: GDAL cannot write a table of them.
+            copied.Write(copied.Read()[::-1])
+        elif turned:
+            copied.Write(np.flip(copied.ReadAsArray(), tuple(turned)).copy())
+
+    @staticmethod
+    def _run_opposite(one: gdal.Dimension, other: gdal.Dimension) -> bool:
+        """Whether one axis of the map ascends and the other descends.
+
+        The labels themselves are not compared: those of a result are evenly spaced, and the rows
+        of a Gaussian grid are not. An axis without labels, as in a WRF file, runs from the south
+        or the west, as a grid on it is read.
+
+        Args:
+            one: An axis.
+            other: The same axis in another store.
+
+        Returns:
+            bool: `False` also when it cannot be told, as for longitudes that cross the seam.
+        """
+        runs = []
+        for axis in (one, other):
+            ascends = scaled_axis_ascends([axis], 0)
+            if ascends is None and not NetCDFBase._has_labels(axis):
+                ascends = True
+            runs.append(ascends)
+        return None not in runs and runs[0] != runs[1]
 
     @staticmethod
     def _recreate_md_array(

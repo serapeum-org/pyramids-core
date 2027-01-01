@@ -24,8 +24,10 @@ from pyramids.base._errors import AlignmentError
 from pyramids.base.crs import crs_spec
 from pyramids.netcdf.engines._along_dim import (
     _gaps_as_nan,
+    _Holds,
     _read_no_data,
     _reduces_as_a_variable,
+    _said_of_result,
 )
 
 if TYPE_CHECKING:
@@ -75,6 +77,7 @@ def concat(objs: Any, dim: str) -> NetCDFBase:
     names = _shared_variables(cubes, "concat")
     result = None
     time_attrs: dict = {}
+    said: dict[str, tuple[NetCDFBase, dict[str, Any]]] = {}
     for name in names:
         parts = [_variable_of(cube, name) for cube in cubes]
         band_names = list(parts[0]._band_dim_names)
@@ -105,9 +108,31 @@ def concat(objs: Any, dim: str) -> NetCDFBase:
             source=parts[0],
             time_attrs=carried,
         )
+        said[name] = (parts[0], _said_by_all(parts))
         time_attrs.update(carried)
     cast("NetCDFBase", result)._band_dim_time_attrs = time_attrs
+    cast("NetCDFBase", result)._describe_variables(said)
     return cast("NetCDFBase", result)
+
+
+def _said_by_all(parts: list[NetCDFBase]) -> dict[str, Any]:
+    """The attributes that every part of a joined variable has with the same value.
+
+    A unit of one part would be wrong for the cells of another, so nothing is taken from one part
+    alone.
+
+    Args:
+        parts: The variables that are joined into one.
+
+    Returns:
+        dict[str, Any]: The attributes, in the order of the first part.
+    """
+    first, *others = [_said_of_result(part, _Holds.VALUES) for part in parts]
+    return {
+        name: value
+        for name, value in first.items()
+        if all(name in one and np.array_equal(one[name], value) for one in others)
+    }
 
 
 def _carried_time_attrs(parts: list[NetCDFBase], band_names: list[str]) -> dict:
@@ -260,6 +285,7 @@ def merge(objs: Any, *, compat: str = "no_conflicts") -> NetCDFBase:
     # would never reach the file.
     time_attrs = _agreed_time_attrs(copies, order)
     result = None
+    said: dict[str, tuple[NetCDFBase, dict[str, Any]]] = {}
     for name in order:
         part = copies[name][0][1]
         band_names = list(part._band_dim_names)
@@ -277,7 +303,11 @@ def merge(objs: Any, *, compat: str = "no_conflicts") -> NetCDFBase:
                 dim: attrs for dim, attrs in time_attrs.items() if dim in band_names
             },
         )
+        # With `"override"` only the first copy is in the result.
+        joined = copies[name] if compat == "no_conflicts" else copies[name][:1]
+        said[name] = (part, _said_by_all([variable for _, variable in joined]))
     cast("NetCDFBase", result)._band_dim_time_attrs = time_attrs
+    cast("NetCDFBase", result)._describe_variables(said)
     return cast("NetCDFBase", result)
 
 

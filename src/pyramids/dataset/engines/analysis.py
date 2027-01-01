@@ -1003,7 +1003,7 @@ class _Analysis(_Engine["Dataset"]):
                 "`map_blocks` for a streaming block map (it is byte-identical for a per-pixel "
                 "`func`). `apply` stays the whole-array value-map.",
                 DeprecationWarning,
-                stacklevel=2,
+                stacklevel=_caller_stacklevel(),
             )
 
         if band is None and self._ds.band_count > 1:
@@ -1118,7 +1118,8 @@ class _Analysis(_Engine["Dataset"]):
             out_band.WriteArray(band_array)
             band_nodata = single.raster.GetRasterBand(1).GetNoDataValue()
             if band_nodata is not None:
-                out_band.SetNoDataValue(band_nodata)
+                # On the band and on the dataset: a masked read asks the dataset.
+                dst_obj.bands._change_no_data_value_attr(index, band_nodata)
         return dst_obj
 
     def map_blocks(
@@ -5019,40 +5020,42 @@ class _Analysis(_Engine["Dataset"]):
         self,
         threshold: int,
         *,
-        band: int = 0,
+        band: int | None = 0,
         connectedness: int = 4,
         mask: Dataset | None = None,
     ) -> Dataset:
-        """Remove small pixel clumps with ``gdal.SieveFilter``.
+        """Remove small pixel clumps with `gdal.SieveFilter`.
 
         Raster polygons — connected groups of identical-value pixels — smaller
-        than ``threshold`` pixels are dissolved into their largest neighbour.
+        than `threshold` pixels are dissolved into their largest neighbour.
         This is the standard clean-up for "salt-and-pepper" speckle in
         classification rasters. Implemented natively via GDAL; returns a new
-        single-band :class:`~pyramids.dataset.Dataset`.
+        :class:`~pyramids.dataset.Dataset`.
 
         Args:
             threshold (int):
                 Minimum polygon size to keep, in pixels. Clumps with fewer
-                pixels are merged away. Must be ``>= 1``.
-            band (int):
-                Zero-based index of the band to sieve. Defaults to ``0``.
+                pixels are merged away. Must be `>= 1`.
+            band (int | None):
+                Zero-based index of the band to sieve. Defaults to `0`. `None`
+                sieves every band, each on its own.
             connectedness (int):
-                Pixel connectivity used to define a clump: ``4`` (edge-adjacent,
-                the default) or ``8`` (edge- and diagonal-adjacent).
+                Pixel connectivity used to define a clump: `4` (edge-adjacent,
+                the default) or `8` (edge- and diagonal-adjacent).
             mask (Dataset | None):
                 Optional single-band mask. Pixels where the mask is zero are
-                excluded from sieving. ``None`` (default) uses the source band's
+                excluded from sieving. `None` (default) uses the source band's
                 no-data mask.
 
         Returns:
             Dataset:
-                A new single-band dataset with small clumps removed, sharing the
-                source geotransform, CRS, and no-data value.
+                A new dataset with small clumps removed, sharing the source
+                geotransform, CRS, and no-data value. It has the one band that
+                was sieved, or all of them for `band=None`.
 
         Raises:
-            ValueError: ``threshold < 1``, ``connectedness`` is not 4 or 8, or
-                ``band`` is out of range.
+            ValueError: `threshold < 1`, `connectedness` is not 4 or 8, or
+                `band` is out of range.
 
         Examples:
             - Remove an isolated speckle pixel from a classified raster:
@@ -5094,21 +5097,25 @@ class _Analysis(_Engine["Dataset"]):
             raise ValueError(f"threshold must be >= 1, got {threshold}.")
         if connectedness not in (4, 8):
             raise ValueError(f"connectedness must be 4 or 8, got {connectedness}.")
-        validate_band_index(band, self._ds.band_count)
+        bands = range(self._ds.band_count) if band is None else [band]
+        for one in bands:
+            validate_band_index(one, self._ds.band_count)
 
-        # Seed the sieve target with GDAL's block-based copy of the one band
+        # Seed the sieve target with GDAL's block-based copy of the bands
         # (geotransform, CRS, dtype, and no-data carried across in the C layer)
         # instead of a full-band ``ReadAsArray`` -> ``WriteArray`` NumPy round
         # trip, so the whole band is never materialised as a NumPy array (#969).
         # gdal.Translate also carries the band's color table / RAT / scale-offset
         # onto the result (the old bare-MEM seed dropped them); the sieved pixels
         # are unchanged either way, so this only preserves more metadata.
-        out_ds = gdal.Translate("", self._ds.raster, format="MEM", bandList=[band + 1])
-        dst_band = out_ds.GetRasterBand(1)
-
+        out_ds = gdal.Translate(
+            "", self._ds.raster, format="MEM", bandList=[one + 1 for one in bands]
+        )
         mask_band = mask.raster.GetRasterBand(1) if mask is not None else None
-        gdal.SieveFilter(dst_band, mask_band, dst_band, threshold, connectedness)
-        dst_band.FlushCache()
+        for number in range(1, out_ds.RasterCount + 1):
+            dst_band = out_ds.GetRasterBand(number)
+            gdal.SieveFilter(dst_band, mask_band, dst_band, threshold, connectedness)
+            dst_band.FlushCache()
         return self._ds.__class__(out_ds, access="write")
 
     def proximity(

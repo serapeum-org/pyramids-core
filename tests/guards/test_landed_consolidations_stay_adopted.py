@@ -195,6 +195,7 @@ def test_the_signatures_that_also_take_a_list_are_known():
         "dataset/engines/spatial.py": 3,
         "feature/_read.py": 1,
         "feature/collection.py": 2,
+        "netcdf/engines/_on_a_store.py": 1,
         "netcdf/engines/selection.py": 4,
         "netcdf/netcdf.py": 3,
         "netcdf/ugrid/engines/selection.py": 1,

@@ -16,9 +16,10 @@ from __future__ import annotations
 import warnings
 from pathlib import Path
 
+import numpy as np
 import pytest
 
-from pyramids.netcdf import NetCDFBase
+from pyramids.netcdf import GeoReference, NetCDFBase
 from pyramids.netcdf._mdim import open_mdarray
 
 pytestmark = pytest.mark.core
@@ -218,6 +219,44 @@ class TestAddVariableFromAGroupedStore:
         assert destination.exists()
         written = NetCDFBase.read_file(str(destination))
         assert len(written._readable_variable_names()) > 5
+
+    @pytest.mark.filterwarnings("ignore:the store has other values")
+    @pytest.mark.parametrize("taken", [False, True], ids=["free", "a variable"])
+    def test_each_flight_keeps_its_own_pressures(self, taken):
+        """Two flights have 60 pressures each, and not the same ones (#2153).
+
+        Args:
+            taken: Whether the store has a variable with the name of the axis already.
+        """
+        flights = NetCDFBase.read_file(str(GROUPED))
+        target = NetCDFBase.from_array(
+            np.ones((2, 2)),
+            geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=4326),
+            variable_name="t",
+        )
+        if taken:
+            target.variables.add(
+                flights, "mozaic_flight_2012030403540535_ascent/air_press"
+            )
+        pressures = []
+        for flight, copy in (
+            ("mozaic_flight_2012030412545335_ascent", "CO"),
+            ("mozaic_flight_2012030419144751_ascent", "CO-new"),
+        ):
+            target.variables.add(flights, f"{flight}/CO")
+            groups = (flights._raster.GetRootGroup(), target._raster.GetRootGroup())
+            arrays = (
+                open_mdarray(groups[0], f"{flight}/CO"),
+                groups[1].OpenMDArray(copy),
+            )
+            there, here = (
+                one.GetDimensions()[0].GetIndexingVariable().ReadAsArray().tolist()
+                for one in arrays
+            )
+            assert here == there
+            pressures.append(here)
+        assert len(pressures[0]) == len(pressures[1])
+        assert pressures[0] != pressures[1]
 
     def test_the_source_variables_arrive(self):
         """A copy that dropped everything would satisfy the name check alone.
