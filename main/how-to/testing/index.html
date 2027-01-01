@@ -64,7 +64,7 @@
     
     
   <meta name="panzoom-theme" content="material">
-<meta name="panzoom-data" content='{"selectors": [".mermaid", ".d2"], "initial_zoom_level": 1.0}'> </head>
+<meta name="panzoom-data" content='{"selectors": [".d2", ".mermaid"], "initial_zoom_level": 1.0}'> </head>
   
   
     
@@ -7245,6 +7245,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-options-of-the-command-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The options of the command line
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#coverage" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8292,6 +8303,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#the-options-of-the-command-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The options of the command line
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#coverage" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -8427,11 +8449,11 @@ dependencies each slice exercises, and how to reproduce any CI job locally.</p>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>              ├──────────────────────┬─────────────────────────────┤
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>              │   main-package       │   extras-package            │
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>              │                      │                             │
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>              │   9 matrix cells     │   6 matrix cells            │
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>              │   (OS × py-version)  │   (OS × extra)              │
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>              │   one job for each   │   one job for each          │
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>              │   OS × py-version    │   OS × extra                │
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>              │                      │                             │
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>              │   env: py311/12/13   │   env: lazy /               │
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>              │                      │        parquet               │
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>              │   env: py311 … py315 │   env: dev / e2e /          │
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>              │                      │        parquet / bare       │
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>              │   suite: full repo   │                             │
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>              │                      │                             │
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>              │   gate: cov ≥ 88%    │   suite: one sub-dir        │
@@ -8440,6 +8462,16 @@ dependencies each slice exercises, and how to reproduce any CI job locally.</p>
 </code></pre></div>
 <p>Everything converges on Codecov; Codecov merges every upload for a given commit
 SHA and shows the combined coverage on the dashboard.</p>
+<p>Every test step runs in parallel, on every system, with <code>-n auto --dist loadfile</code>: one worker for each core, and
+all the tests of one file on the same worker. A test may therefore not depend on a test in another file, nor change a
+file that others read.</p>
+<p><code>tests/_environment.py</code> keeps the cloud credentials of the person who runs the tests out of them, those in the
+environment and those in <code>~/.aws</code>, and switches the network of PROJ off. It also applies to the example notebooks,
+through <code>docs/examples/conftest.py</code>. A datum shift is then computed without the grids that PROJ can download, so allow
+for a metre or so when a test compares one with a number.</p>
+<p>A pull request runs Linux with every Python, and Windows with the oldest and the newest. <code>main</code> runs every Python on
+Linux, Windows and macOS. When a job fails on <code>main</code>, or runs out of time, the workflow opens an issue, or adds
+a comment to the open one.</p>
 <h2 id="the-optional-dependency-groups"><a class="toclink" href="#the-optional-dependency-groups">The optional-dependency groups</a><a class="headerlink" href="#the-optional-dependency-groups" title="Permanent link">#</a></h2>
 <p>pyramids ships a minimal core plus five opt-in extras declared in
 <a href="https://github.com/serapeum-org/pyramids-core/blob/main/pyproject.toml"><code>pyproject.toml</code></a> under
@@ -8676,6 +8708,7 @@ Tracked in #457.</p>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>pixi<span class="w"> </span>run<span class="w"> </span>-e<span class="w"> </span>dev<span class="w"> </span>interop-tests<span class="w">        </span><span class="c1"># interop-marker tests only</span>
 <a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>pixi<span class="w"> </span>run<span class="w"> </span>-e<span class="w"> </span>dev<span class="w"> </span>test-all<span class="w">             </span><span class="c1"># everything in one go</span>
 </code></pre></div>
+<p>Add <code>-n auto --dist loadfile</code> to any of these to run it in parallel, as CI does.</p>
 <h3 id="each-extras-env-scoped-to-the-directory-ci-runs-there"><a class="toclink" href="#each-extras-env-scoped-to-the-directory-ci-runs-there">Each extras env, scoped to the directory CI runs there</a><a class="headerlink" href="#each-extras-env-scoped-to-the-directory-ci-runs-there" title="Permanent link">#</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>pixi<span class="w"> </span>run<span class="w"> </span>-e<span class="w"> </span>lazy<span class="w">    </span>pytest<span class="w"> </span>-vvv<span class="w"> </span>tests/dataset/ops/lazy
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>pixi<span class="w"> </span>run<span class="w"> </span>-e<span class="w"> </span>parquet<span class="w"> </span>pytest<span class="w"> </span>-vvv<span class="w"> </span>-m<span class="w"> </span><span class="s2">"parquet and not live"</span><span class="w"> </span>--strict-extra-skips
@@ -8777,6 +8810,8 @@ now.)</p>
 <p>GDAL keeps some things about a raster in a second file, <code>&lt;raster&gt;.aux.xml</code>: a colour table or an attribute table that
 the format cannot hold, but also statistics it computed while a test read the raster.</p>
 <ul>
+<li>If your test opens a fixture for writing, or adds overviews to it, copy it to <code>tmp_path</code> first. Other tests read the
+  same file, maybe at the same moment.</li>
 <li>If your fixture needs its sidecar, commit both. git shows a new sidecar under <code>tests/data</code> as untracked. All other
   <code>*.xml</code> files in the repository are ignored.</li>
 <li>You do not have to clean up what the tests generate. <code>tests/_sidecars.py</code> removes the sidecars that a run added.</li>
@@ -8787,6 +8822,10 @@ the format cannot hold, but also statistics it computed while a test read the ra
 <div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>git<span class="w"> </span>clean<span class="w"> </span>-n<span class="w"> </span>--<span class="w"> </span><span class="s2">"tests/data/*.aux.xml"</span><span class="w">   </span><span class="c1"># list</span>
 <a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>git<span class="w"> </span>clean<span class="w"> </span>-f<span class="w"> </span>--<span class="w"> </span><span class="s2">"tests/data/*.aux.xml"</span><span class="w">   </span><span class="c1"># delete</span>
 </code></pre></div>
+<h2 id="the-options-of-the-command-line"><a class="toclink" href="#the-options-of-the-command-line">The options of the command line</a><a class="headerlink" href="#the-options-of-the-command-line" title="Permanent link">#</a></h2>
+<p><code>tests/cli/cli_options.txt</code> lists every option of every command, and whether it is required or its default.
+<code>tests/cli/test_cli_options.py</code> compares it with the parser. When you add or change an option, the test fails and names
+the lines that differ. Put them in the file if the change is intended.</p>
 <h2 id="coverage"><a class="toclink" href="#coverage">Coverage</a><a class="headerlink" href="#coverage" title="Permanent link">#</a></h2>
 <p>The <code>main-package</code> job enforces a <strong>88 % line + branch gate</strong> (<code>--cov-fail-under=88</code>
 in <code>.github/workflows/tests.yml</code>). The <code>extras-package</code> jobs pass
