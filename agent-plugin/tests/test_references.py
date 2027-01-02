@@ -526,7 +526,7 @@ def test_the_sample_files_are_what_the_cases_expect(tmp_path, capsys):
         (
             "summarise-time",
             "## 2.",
-            ["same-grid FIRST FILE", "first file only", "`false`"],
+            ["`same_grid`", "first file only", "`false`"],
         ),
         ("summarise-time", "## 2.", ["`2022-06-29`", "`20221105120000`", "`--times`"]),
         ("summarise-time", "## 3.", ["raster stats FILE --exact", "does not name it"]),
