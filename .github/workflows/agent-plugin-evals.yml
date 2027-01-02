@@ -1,0 +1,152 @@
+name: Agent Plugin - Evals
+# An empty name lets GitHub use the title of the pull request.
+run-name: >-
+  ${{ github.event_name == 'workflow_dispatch'
+  && format('Agent Plugin - Evals: {0}, {1}, {2}', inputs.branch || github.ref_name, inputs.model, inputs.case)
+  || '' }}
+
+# Runs the cases in `agent-plugin/evals/`. It is started by hand, because a run counts against the limits
+# of a Claude subscription. A pull request that changes this file tests the setup only, without the token.
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to test. Empty tests the one selected above.
+      case:
+        description: One case, or a pattern such as `pyramids*`. `*` runs all of them.
+        default: "*"
+      model:
+        description: Model that does the work
+        type: choice
+        default: claude-sonnet-5-6
+        options: [claude-sonnet-5-6, claude-opus-5-6, claude-haiku-5-5]
+      runs:
+        description: Runs per case
+        type: number
+        default: 3
+  pull_request:
+    paths:
+      - ".github/workflows/agent-plugin-evals.yml"
+
+# One manual run at a time, because they share the limits of one subscription. One more can wait: GitHub
+# cancels it when a third is started.
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || 'manual' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  evals:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # The sandbox of a case hides the home folder, which holds the checkout, and `/tmp`. So everything
+      # that a case needs is installed in a folder in `/srv`.
+      FOLDER: /srv/pyramids-eval
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # `refs/heads/` keeps this to the branches of this repository, because the code runs with the token.
+          ref: ${{ inputs.branch && format('refs/heads/{0}', inputs.branch) }}
+          persist-credentials: false
+
+      - name: Set up pixi
+        uses: serapeum-org/github-actions/actions/python-setup/pixi@71653ea9fc52dff9166b270614a41d7e42b3453a # pixi/v1.3.0
+        with:
+          environments: default
+          activate-environment: default
+          cache: true
+          version: v0.84.2
+
+      - name: Install Claude Code
+        env:
+          # The version that the instructions in agent-plugin/evals/README.md were tried with.
+          VERSION: 2.1.358
+        run: |
+          curl --proto '=https' -fsSL https://claude.ai/install.sh -o "$RUNNER_TEMP/install.sh"
+          bash "$RUNNER_TEMP/install.sh" "$VERSION"
+          "$HOME/.local/bin/claude" --version
+
+      - name: Install pyramids where a case can read it
+        # A conda environment cannot be moved, so it is installed a second time, from the cache of the first.
+        run: |
+          sudo install -d -o "$(id -un)" "$FOLDER"
+          mkdir "$FOLDER/tmp" "$FOLDER/repo"
+          git -C "$GITHUB_WORKSPACE" archive HEAD | tar -x -C "$FOLDER/repo"
+          pixi install --frozen -e default --manifest-path "$FOLDER/repo/pyproject.toml"
+
+      - name: Set up the sandbox
+        # Ubuntu does not let bubblewrap start without this profile. It is the one from Claude Code's docs.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends bubblewrap socat
+          sudo tee /etc/apparmor.d/bwrap > /dev/null <<'PROFILE'
+          abi <abi/4.0>,
+          include <tunables/global>
+
+          profile bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+            include if exists <local/bwrap>
+          }
+          PROFILE
+          sudo systemctl reload apparmor
+          # pyramids has to reproject in a sandbox without a home folder, a network and the variables of pixi.
+          env -i PATH=/usr/bin:/bin bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs "$HOME" --tmpfs /tmp \
+            --unshare-all --chdir /tmp "$FOLDER/repo/.pixi/envs/default/bin/pyramids" raster reproject \
+            "$FOLDER/repo/agent-plugin/evals/files/acc4000.tif" /tmp/out.tif --crs 4326
+
+      - name: Run the cases
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          DISABLE_AUTOUPDATER: "1"
+          CASE: ${{ inputs.case }}
+          MODEL: ${{ inputs.model }}
+          RUNS: ${{ inputs.runs }}
+        run: |
+          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "::error::no CLAUDE_CODE_OAUTH_TOKEN secret: see 'On GitHub' in agent-plugin/evals/README.md"
+            exit 1
+          fi
+          # A case stops when it takes too long to look through `PATH`, and the runner has a long one.
+          SYSTEM="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
+          ENV="$FOLDER/repo/.pixi/envs/default"
+          export TMPDIR="$FOLDER/tmp"
+          cd "$FOLDER/repo"
+          RESULT="no case matches '$CASE'"
+          for TAG in chat live no-pyramids; do
+            # shellcheck disable=SC2086 # `CASE` can be a pattern.
+            grep -qs "^tags: \[$TAG\]" agent-plugin/evals/$CASE/prompt.md || continue
+            [ "$RESULT" = failed ] || RESULT=passed
+            # The groups need a command each, because `--allow-tools` applies to every case in it.
+            export PATH="$ENV/bin:$SYSTEM"
+            LIMITS=(--max-cost-usd 4)
+            if [ "$TAG" = live ]; then
+              LIMITS=(--max-cost-usd 6 --allow-tools Bash Write)
+            elif [ "$TAG" = no-pyramids ]; then
+              # This group is the last one, so the environment can be closed.
+              export PATH="$SYSTEM"
+              chmod 000 "$ENV"
+              LIMITS=(
+                --max-cost-usd 4 --allow-tools Bash Write
+                "WebFetch(domain:pypi.org)"
+                "WebFetch(domain:files.pythonhosted.org)"
+              )
+            fi
+            # Both models are fixed, so that a new default of Claude Code does not change the scores.
+            claude plugin eval agent-plugin --tag "$TAG" --case "$CASE" --runs "$RUNS" \
+              --model "$MODEL" --judge-model claude-haiku-5-5 --ablation none --trust-plugin --scaffold \
+              --no-publish "${LIMITS[@]}" || RESULT=failed
+          done
+          if [ "$RESULT" = failed ]; then
+            # The results are lost with the runner. `| ` keeps a line of an answer from being a command to GitHub.
+            jq -r '.cases[] | .name as $case | .arms[][].graders[] | select(.passed == false and .evidence)
+              | "\($case), \(.name):", (.evidence | split("\n")[] | "| " + .)' \
+              agent-plugin/evals/results/*/aggregate-result.json || true
+          fi
+          echo "$RESULT"
+          [ "$RESULT" = passed ]

@@ -1,0 +1,21 @@
+{
+    "name": "pyramids",
+    "displayName": "pyramids",
+    "version": "0.92.0",
+    "description": "Inspect, convert, crop, reproject and summarise raster, vector and NetCDF files by describing what you need.",
+    "author": {
+        "name": "Mostafa Farrag",
+        "url": "https://github.com/serapeum-org"
+    },
+    "homepage": "https://serapeum-org.github.io/pyramids-core/",
+    "repository": "https://github.com/serapeum-org/pyramids-core",
+    "license": "GPL-3.0-only",
+    "keywords": [
+        "gis",
+        "gdal",
+        "raster",
+        "vector",
+        "netcdf",
+        "geotiff"
+    ]
+}
