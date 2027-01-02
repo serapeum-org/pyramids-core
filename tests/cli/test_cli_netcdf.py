@@ -244,6 +244,16 @@ class TestNcInfo:
         del group, dims, array, data, store
         assert self._bounds(capsys, path) == [9.5, 49.5, 42.5, 52.5]
 
+    def test_coordinates_can_be_a_list_of_names(self, tmp_path, capsys):
+        """CF asks for one text in `coordinates`, and a list of names is read as well."""
+        path = _write_store(tmp_path / "a.nc", {"sst": ({"lat": 4, "lon": 6}, 10.0)})
+        store = gdal.OpenEx(path, gdal.OF_MULTIDIM_RASTER | gdal.OF_UPDATE)
+        text = gdal.ExtendedDataType.CreateString()
+        array = store.GetRootGroup().OpenMDArray("sst")
+        array.CreateAttribute("coordinates", [2], text).Write(["lat", "lon"])
+        del array, store
+        assert self._bounds(capsys, path) == [10.0, -2.0, 16.0, 2.0]
+
     def test_bounds_open_one_variable_of_each_grid(self, monkeypatch, capsys):
         """Four variables on one grid need one of them, as opening a long one is slow."""
         opened = set()

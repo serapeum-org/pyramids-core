@@ -7516,7 +7516,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         for name in self.variable_names:
             array = open_mdarray(group, name) if name in gridded else None
             if array is not None and array.GetTotalElementsCount():
-                placed_by = _read_md_array_attributes(array).get("coordinates")
+                # A list of names in some files, which cannot be part of a key.
+                placed_by = str(_read_md_array_attributes(array).get("coordinates"))
                 dims = (dim.GetFullName() for dim in array.GetDimensions())
                 grids.setdefault((placed_by, *dims), name)
         bounds: list[float] | None = None
