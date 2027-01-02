@@ -376,6 +376,28 @@ class _Spatial(_Engine["Dataset"]):
               4
 
               ```
+            - A raster over Europe lies tilted in its box in EPSG:3035, so 155 cells of
+              the box hold no data. The raster declares no no-data value, so the result
+              declares one that the data does not use:
+
+              ```python
+              >>> import numpy as np
+              >>> from pyramids.dataset import Dataset, GeoReference
+              >>> europe = Dataset.from_array(
+              ...     np.full((20, 20), 7, dtype="int16"),
+              ...     geo_ref=GeoReference(geo=(-20.0, 2.0, 0.0, 70.0, 0.0, -2.0), epsg=4326),
+              ...     no_data_value=None,
+              ... )
+              >>> warped = europe.spatial.to_crs(3035)
+              >>> int(warped.no_data_value[0])
+              -9999
+              >>> cells = warped.io.read_array(masked=True)
+              >>> int(np.ma.getmaskarray(cells).sum())
+              155
+              >>> float(cells.mean())
+              7.0
+
+              ```
             - Reproject to a non-EPSG CRS via an ESRI authority string
               (Robinson, `ESRI:54030`):
 
@@ -1291,8 +1313,8 @@ class _Spatial(_Engine["Dataset"]):
         answer is that sentinel, and the data is never read. Nor is a floating
         band, whose answer is always `NaN`. A band that needs a derived fill is
         asked for its range first, which GDAL streams; only when every
-        candidate falls *inside* that range does the band have to be read, and
-        then only that band.
+        candidate falls *inside* that range do the bands that need one have to
+        be read, one at a time.
 
         Bands of one type that need a derived value get the same one, free in all
         of them. A NetCDF variable keeps one no-data value for all of its bands,
@@ -1406,8 +1428,6 @@ class _Spatial(_Engine["Dataset"]):
             fill = free_no_data(
                 kind, [], np.concatenate([*held, np.array(barred, dtype=kind)])
             )
-            if fill is not None and for_a_warp and not _survives_a_c_double(fill):
-                fill = None
         return fill
 
     def _band_range(
@@ -2907,6 +2927,10 @@ class _Spatial(_Engine["Dataset"]):
         between two parts of the data stays, so every cell keeps its place
         (#2173). A crop that is made for a table is not trimmed.
 
+        A source whose bands have a mask of their own has its gaps there: a
+        crop of a raster that has no value to spare for them. The masked cells
+        count as gaps, and the result keeps the mask.
+
         The output CRS is copied from the source **WKT** (`src.crs`)
         rather than round-tripped through `src.epsg`: a custom CRS with
         no resolvable EPSG (e.g. a spherical-earth GRIB GEOGCS) would
@@ -2924,7 +2948,8 @@ class _Spatial(_Engine["Dataset"]):
         Returns:
             Dataset: A new in-memory dataset without the all-nodata
             border, with the geotransform shifted to the trimmed
-            top-left corner, and the no-data value and band count preserved.
+            top-left corner, and the no-data value, the mask and the band
+            count preserved.
             The CRS is that of the source, and there is none when the source has none.
 
         Raises:
@@ -3404,6 +3429,71 @@ class _Spatial(_Engine["Dataset"]):
               (1, 20, 20)
               >>> strip.total_bounds.tolist()
               [170.0, -10.0, 190.0, 10.0]
+
+              ```
+
+            - A mask of two fields keeps the rows between them, so every cell stays in its
+              place. Here each cell holds the number of its row:
+
+              ```python
+              >>> import geopandas as gpd
+              >>> import numpy as np
+              >>> from shapely.geometry import box
+              >>> from pyramids.dataset import Dataset, GeoReference
+              >>> rows = np.repeat(np.arange(6.0)[:, None], 4, axis=1)
+              >>> raster = Dataset.from_array(
+              ...     rows,
+              ...     geo_ref=GeoReference(top_left_corner=(0, 6), cell_size=1.0, epsg=4326),
+              ...     no_data_value=-9999.0,
+              ... )
+              >>> fields = gpd.GeoDataFrame(geometry=[box(0, 5, 4, 6), box(0, 0, 4, 1)], crs=4326)
+              >>> raster.spatial.crop(fields).io.read_array()[:, 0].tolist()
+              [0.0, -9999.0, -9999.0, -9999.0, -9999.0, 5.0]
+
+              ```
+
+            - Polygons without a CRS are read in the CRS of the raster:
+
+              ```python
+              >>> import geopandas as gpd
+              >>> import numpy as np
+              >>> from shapely.geometry import box
+              >>> from pyramids.dataset import Dataset, GeoReference
+              >>> rows = np.repeat(np.arange(6.0)[:, None], 4, axis=1)
+              >>> raster = Dataset.from_array(
+              ...     rows,
+              ...     geo_ref=GeoReference(top_left_corner=(0, 6), cell_size=1.0, epsg=4326),
+              ...     no_data_value=-9999.0,
+              ... )
+              >>> plain = gpd.GeoDataFrame(geometry=[box(1, 1, 3, 3)])
+              >>> raster.spatial.crop(plain).io.read_array().tolist()
+              [[3.0, 3.0], [4.0, 4.0]]
+
+              ```
+
+            - The cells outside a polygon are no-data, also when the raster declares no no-data
+              value. The result then declares one that the data does not use:
+
+              ```python
+              >>> import geopandas as gpd
+              >>> import numpy as np
+              >>> from shapely.geometry import Polygon
+              >>> from pyramids.dataset import Dataset, GeoReference
+              >>> sevens = Dataset.from_array(
+              ...     np.full((4, 4), 7, dtype="int16"),
+              ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
+              ...     no_data_value=None,
+              ... )
+              >>> triangle = gpd.GeoDataFrame(geometry=[Polygon([(0, 0), (4.2, 0), (0, 4.2)])], crs=4326)
+              >>> cropped = sevens.spatial.crop(triangle)
+              >>> int(cropped.no_data_value[0])
+              -9999
+              >>> for row in cropped.io.read_array().tolist():
+              ...     print(row)
+              [7, -9999, -9999, -9999]
+              [7, 7, -9999, -9999]
+              [7, 7, 7, -9999]
+              [7, 7, 7, 7]
 
               ```
 
