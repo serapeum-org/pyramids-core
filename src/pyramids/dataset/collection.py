@@ -225,17 +225,17 @@ _SIDECAR_SUFFIXES = (
 )
 
 
-#: The digits that each code of a date format stands for, as a pattern.
+#: How many digits each code of a date format stands for. `%f` has one to six.
 _DATE_DIGITS = {
-    "%Y": r"\d{4}",
-    "%y": r"\d{2}",
-    "%m": r"\d{2}",
-    "%d": r"\d{2}",
-    "%j": r"\d{3}",
-    "%H": r"\d{2}",
-    "%M": r"\d{2}",
-    "%S": r"\d{2}",
-    "%f": r"\d{1,6}",
+    "%Y": "4",
+    "%y": "2",
+    "%m": "2",
+    "%d": "2",
+    "%j": "3",
+    "%H": "2",
+    "%M": "2",
+    "%S": "2",
+    "%f": "1,6",
 }
 
 
@@ -264,7 +264,10 @@ def _date_pattern(date_format: str) -> str | None:
     if any(part[0] == "%" and part not in _DATE_DIGITS for part in parts):
         pattern = None
     else:
-        pattern = "".join(_DATE_DIGITS.get(part, re.escape(part)) for part in parts)
+        pattern = "".join(
+            rf"\d{{{_DATE_DIGITS[part]}}}" if part[0] == "%" else re.escape(part)
+            for part in parts
+        )
     return pattern
 
 
