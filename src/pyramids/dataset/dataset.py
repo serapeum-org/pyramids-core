@@ -785,6 +785,40 @@ def _resolve_band_resampling(
     return methods
 
 
+def _mark_fringes(stack: Dataset, fringes: dict[int, np.ndarray]) -> None:
+    """Declare the cells of a stack that its files do not reach.
+
+    `Dataset.from_band_files` puts each file on the grid of the first. When no file
+    declares a no-data value, the stack gets one that no band holds, as a reprojection
+    does, and the cells beside a smaller file hold it.
+
+    Args:
+        stack: The stack, changed in place. These cells hold `0`.
+        fringes: For the bands that have such cells, `True` where they are.
+
+    Warns:
+        UserWarning: The bands use every value that could mark the cells, so they stay `0`.
+    """
+    fills, _ = stack.spatial._empty_cell_marks()
+    if fills is None:
+        warnings.warn(
+            "the files of this stack do not cover the same area, declare no no-data value "
+            "and use every value of their type, so the cells that a file does not reach "
+            "hold 0 and nothing marks them",
+            UserWarning,
+            stacklevel=3,
+        )
+    else:
+        for index, outside in fringes.items():
+            band = stack.raster.GetRasterBand(index + 1)
+            band.WriteArray(
+                np.where(outside, fills[index], band.ReadAsArray()).astype(
+                    stack.numpy_dtype[index]
+                )
+            )
+        stack.spatial._declare_fills(stack, fills)
+
+
 def _remap_nodata_to(arr: np.ndarray, src_nd: Any, dst_nd: Any) -> np.typing.NDArray:
     """Replace ``src_nd`` cells in ``arr`` with ``dst_nd`` when the two differ.
 
@@ -6414,6 +6448,7 @@ class Dataset(RasterBase):
                 path=path,
                 array=None,
             )
+            fringes: dict[int, np.ndarray] = {}
             for band_i, ds_i in enumerate(datasets):
                 # `unpack=False` throughout: this branch stacks the sources' stored
                 # bands into one raster and carries each band's packing over below, which
@@ -6425,9 +6460,22 @@ class Dataset(RasterBase):
                     assert (
                         grid_template is not None
                     )  # set above whenever `align` is true
-                    arr = ds_i.spatial.align(
+                    aligned = ds_i.spatial.align(
                         grid_template, method=band_methods[band_i]
-                    )._read_array(band=0, unpack=False)
+                    )
+                    arr = aligned._read_array(band=0, unpack=False)
+                    if ds_i.no_data_value[0] is None:
+                        # `align` marked the cells beside the file by a value of its
+                        # own, or by a mask. The stack has one value for all files.
+                        outside = np.ma.getmaskarray(
+                            np.ma.asarray(
+                                aligned._read_array(band=0, unpack=False, masked=True)
+                            )
+                        )
+                        mark = 0 if resolved_nd is None else resolved_nd
+                        arr = np.where(outside, mark, arr).astype(target_np_dtype)
+                        if resolved_nd is None and outside.any():
+                            fringes[band_i] = outside
                 else:
                     # Same grid (or the non-align mixed-dtype path): just cast to
                     # the promoted dtype, which is lossless.
@@ -6446,6 +6494,8 @@ class Dataset(RasterBase):
                     obj.raster.GetRasterBand(band_i + 1),
                 )
                 del arr
+            if fringes:
+                _mark_fringes(obj, fringes)
             obj._raster.FlushCache()
         else:
             vrt = gdal.BuildVRT("", resolved_paths, separate=True)

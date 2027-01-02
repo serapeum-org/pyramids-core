@@ -538,3 +538,43 @@ class TestACollectionWhoseStepsDiffer:
         ]
         np.testing.assert_array_equal(masks[0], masks[1])
         assert set(np.unique(masks[0])) == {0, 255}
+
+
+class TestBandFilesOnOneGrid:
+    """`from_band_files(align=True)` puts every file on the grid of the first."""
+
+    @staticmethod
+    def _files(folder, dtype, no_data=(None, None)):
+        """Thirty by thirty cells of 5, and twenty by twenty cells of 7 inside them."""
+        paths = []
+        for size, value, geo, declared in (
+            (30, 5, LARGER, no_data[0]),
+            (20, 7, EUROPE, no_data[1]),
+        ):
+            reference = GeoReference(geo=geo, epsg=4326)
+            cells = np.full((size, size), value, dtype)
+            raster = Dataset.from_array(
+                cells, geo_ref=reference, no_data_value=declared
+            )
+            paths.append(str(folder / f"{value}.tif"))
+            raster.io.to_file(paths[-1])
+        return paths
+
+    @pytest.mark.parametrize("dtype", ["uint8", "int16", "float32"])
+    def test_the_cells_beside_a_smaller_file_are_declared(self, tmp_path, dtype):
+        """They held a value that the stack did not declare."""
+        stack = Dataset.from_band_files(self._files(tmp_path, dtype), align=True)
+        masked = np.ma.getmaskarray(np.ma.asarray(stack.io.read_array(masked=True)))
+        assert [int(band.sum()) for band in masked] == [0, 500]
+        assert _same(stack.no_data_value[0], FILLS[dtype])
+        assert _same(stack.no_data_value[1], FILLS[dtype])
+        flags = [stack.raster.GetRasterBand(band).GetMaskFlags() for band in (1, 2)]
+        assert flags == [gdal.GMF_NODATA] * 2
+
+    def test_one_file_declares_a_value(self, tmp_path):
+        """The stack takes that value, for the cells beside the other file as well."""
+        files = self._files(tmp_path, "int16", no_data=(-1, None))
+        stack = Dataset.from_band_files(files, align=True)
+        cells = np.asarray(stack.io.read_array())
+        assert list(stack.no_data_value) == [-1, -1]
+        assert int((cells[1] == -1).sum()) == 500

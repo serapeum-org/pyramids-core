@@ -1652,6 +1652,8 @@ class _Spatial(_Engine["Dataset"]):
                 band.SetNoDataValueAsUInt64(int(fill))
             else:
                 band.SetNoDataValue(float(fill))
+            # GDAL answers `GetMaskFlags` as before the value until the mask is asked for.
+            band.GetMaskBand()
             dst_obj._no_data_value[index] = fill
 
     @staticmethod
