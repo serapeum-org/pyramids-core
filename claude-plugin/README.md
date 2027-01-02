@@ -5,7 +5,16 @@ Describe what you need from a raster, vector or NetCDF file in plain words. The 
 ask you first.
 
 This page is for developers of the plugin. Users read the
-[documentation page](https://serapeum-org.github.io/pyramids-core/latest/claude-code-plugin/).
+[documentation page](https://github.com/serapeum-org/pyramids-core/blob/main/docs/claude-code-plugin.md).
+
+## Install
+
+```
+/plugin marketplace add serapeum-org/marketplace
+/plugin install pyramids@serapeum
+```
+
+This works from the first pyramids-core release after 0.92.0.
 
 ## Not a companion package
 
@@ -38,6 +47,28 @@ Claude picks the skill for your request. You can also start one yourself:
 | Skill | What it does |
 |---|---|
 | `/pyramids:inspect-data` | Says what is in a file, and whether it looks right |
+| `/pyramids:convert-data` | Changes the format, makes a COG, and takes a variable out of a NetCDF file |
+| `/pyramids:crop-and-reproject` | Cuts to an area, changes the CRS or the cell size, matches another grid, and merges |
+| `/pyramids:extract-values` | Gives statistics for each polygon, and values at points |
+| `/pyramids:summarise-time` | Makes weekly, monthly or yearly values from a stack of rasters |
+| `/pyramids:install-pyramids` | Finds, installs or upgrades pyramids, its extras and `pyramids-lazy` |
+
+Each skill has one job. The other five send Claude to `install-pyramids` when the `pyramids` command is missing.
+
+### Rules for a skill
+
+- **The description decides whether the skill starts.** Name what users say, such as file types and tasks, and say
+  what the skill is not for. Claude Code cuts a description after 1,536 characters, and all skills of a user share a
+  limited space, so the six together stay below 3,000.
+- **Short.** Put longer tables in `references/`, and link them.
+- **Take options from `--help`, not from a list in the skill.** A list gets old. Name only the traps, and try each one
+  on a real file first.
+- **No real names in a command that the user has to choose from,** such as a CRS or a method. Write `CRS` or `METHOD`,
+  or Claude takes the example and does not offer a choice.
+- **Say exactly when to ask:** before a file is replaced, when a file has no CRS, and when the resampling method
+  changes the result.
+- **Always check the result,** and say it plainly when it is empty or has only a few cells.
+- **The same rule in two skills is the same sentence.** A test compares them.
 
 ## Layout
 
@@ -47,8 +78,9 @@ claude-plugin/
   README.md                       this page
   skills/<name>/SKILL.md          one folder per skill, with its instructions
   skills/<name>/references/       longer guides, which Claude opens only when it needs them
-  evals/                          requests to Claude with checks, run by hand
-  tests/                          tests for the version, and for the names that the skills use
+  evals/<name>/                   one request to Claude with its checks, run by hand
+  evals/files/                    the sample files of the requests
+  tests/                          tests for the version, and for the names that the pages use
 ```
 
 ## Check a change
@@ -59,13 +91,81 @@ pixi run -e bare pytest claude-plugin/tests
 ```
 
 The first command checks the format and costs nothing. The tests are outside `tests/`, so the main test suite does not
-collect them.
+collect them. They run in their own workflow, `Claude Plugin - Tests` (`.github/workflows/claude-plugin.yml`), on
+Ubuntu and on Windows, for every pull request that changes the plugin or the command line.
+
+The tests check the text of the pages. What Claude does with them is checked by the requests in
+[`evals/`](evals/README.md), which cost money and are started by hand.
 
 ## Release
 
-The plugin is released together with pyramids-core and has the same version number. Commitizen writes the new version
-into `.claude-plugin/plugin.json` with every bump, because `[tool.commitizen]` in `pyproject.toml` names that file in
-`version_files`. Claude Code offers an update to the users when that version changes.
+The plugin is released together with pyramids-core and has the same version number:
+
+1. `github-release` bumps the version with commitizen, which also writes it into `.claude-plugin/plugin.json`, because
+   `[tool.commitizen]` in `pyproject.toml` names that file in `version_files`. Then it makes the tag.
+2. `Bundle PyPI Wheels` builds that commit and publishes it to PyPI.
+3. `Marketplace - Update` (`.github/workflows/marketplace.yml`) opens a pull request in
+   [serapeum-org/marketplace](https://github.com/serapeum-org/marketplace) that moves the `ref` of pyramids to the new
+   tag.
+4. Somebody merges it. From then on, a new install and `claude plugin update pyramids@serapeum` give the new version.
+
+The pull request cannot be approved by the account of the token, because GitHub counts that account as its author.
+Somebody else approves it, or the owner merges it.
+
+`Marketplace - Update` is a workflow of its own and not a job of the bundle, because `PyPI Install Test` and the
+benchmarks skip a bundle run that failed. So an expired token cannot switch them off. To offer a version again, start
+the workflow by hand: `gh workflow run marketplace.yml -f version=VERSION`.
+
+### The first entry in the marketplace
+
+The workflow only changes an entry that exists. Add this one by hand to `plugins` in `.claude-plugin/marketplace.json`
+of the marketplace, after the first release that has the folder `claude-plugin/`, with that release as `VERSION`:
+
+```json
+{
+  "name": "pyramids",
+  "description": "Inspect, convert, crop, reproject and summarise raster, vector and NetCDF files in plain words",
+  "source": {
+    "source": "git-subdir",
+    "url": "https://github.com/serapeum-org/pyramids-core.git",
+    "path": "claude-plugin",
+    "ref": "VERSION"
+  }
+}
+```
+
+- **`git-subdir` fetches only the folder.** This repository has about 2.5 GB on GitHub, and a marketplace that points
+  to the whole of it would clone all of that.
+- **`ref` is a tag and never `main`,** or users get instructions for commands that their pyramids does not have.
+- Before you merge it, install from your branch of the marketplace, with an empty folder for the settings, so that
+  your own Claude Code does not change:
+
+```bash
+export CLAUDE_CONFIG_DIR="$(mktemp -d)"
+claude plugin marketplace add "https://github.com/serapeum-org/marketplace.git#my-branch"
+claude plugin install pyramids@serapeum
+claude plugin list
+```
+
+## Secrets
+
+Two workflows need a token that GitHub does not provide by itself. Both are secrets of the organization `serapeum-org`,
+and this repository can already use them:
+
+| Secret | Used by | Kind of token | Lasts |
+|---|---|---|---|
+| `MARKETPLACE_TOKEN` | `marketplace.yml` | GitHub, can write to `serapeum-org/marketplace` | As long as you choose |
+| `CLAUDE_CODE_OAUTH_TOKEN` | `claude-plugin-evals.yml` | Claude, from `claude setup-token` | One year |
+
+- Without `MARKETPLACE_TOKEN`, the workflow only warns, and the `ref` in the marketplace has to be changed by hand.
+  With an expired token it fails: renew the token and start the workflow by hand.
+- Without `CLAUDE_CODE_OAUTH_TOKEN`, the test requests fail. They run Claude in the name of the account of that token,
+  and count against its limits.
+- Everybody who can push to this repository can use both secrets in a workflow.
+- Never put a token in a file, an issue or a chat.
+
+The [README of the earthlens plugin](https://github.com/serapeum-org/earthlens/blob/main/plugin/README.md#secrets)
+has the scopes of both tokens, and the commands to create and renew them.
 
 ## License
 

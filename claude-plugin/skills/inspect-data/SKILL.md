@@ -1,6 +1,9 @@
 ---
 name: inspect-data
-description: Say what is in a raster, vector or NetCDF file that the user already has, such as its CRS, extent, grid, bands, variables, no-data value and value range, and whether these look right. Use for GeoTIFF, COG, NetCDF, GeoJSON, shapefile, GeoPackage and other GIS files, also to compare two files or to find out why a file looks empty. Not for downloading data, and not for plots.
+description: Say what is in a raster, vector or NetCDF file that the user already has, such as its CRS, extent, grid,
+  bands, variables, no-data value and value range, and whether these look right. Use for GeoTIFF, COG, NetCDF, GeoJSON,
+  shapefile, GeoPackage and other GIS files, also to compare two files or to find out why a file looks empty. Not for
+  downloading data, and not for plots.
 ---
 
 # Inspect a file
