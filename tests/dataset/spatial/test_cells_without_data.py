@@ -488,3 +488,53 @@ class TestAnImageWithAnAlphaBand:
         assert result.no_data_value == (None,) * 4
         assert last.GetColorInterpretation() == gdal.GCI_AlphaBand
         assert set(np.unique(last.ReadAsArray())) == {0, 255}
+
+
+class TestACollectionWhoseStepsDiffer:
+    """Each step finds its own value, and a collection reads all steps through one."""
+
+    TRIANGLE = Polygon([(-18, 32), (18, 32), (0, 68)])
+
+    @staticmethod
+    def _collection(*steps):
+        """A collection of one raster for each array."""
+        reference = GeoReference(geo=EUROPE, epsg=4326)
+        rasters = [
+            Dataset.from_array(one, geo_ref=reference, no_data_value=None)
+            for one in steps
+        ]
+        return DatasetCollection(rasters[0], time_length=len(rasters), datasets=rasters)
+
+    def _warped(self, call, collection):
+        if call == "to_crs":
+            return collection.to_crs(3035)
+        mask = gpd.GeoDataFrame(geometry=[self.TRIANGLE], crs=4326)
+        return collection.crop(mask, touch=False)
+
+    @pytest.mark.parametrize("call", ["to_crs", "crop"])
+    @pytest.mark.parametrize("dtype, used", [("uint8", 255), ("int16", -9999)])
+    def test_the_steps_get_one_value(self, dtype, used, call):
+        """The results are read-only views, and giving them one value raised an error."""
+        first = np.full((20, 20), 7, dtype)
+        second = first.copy()
+        second[10, 10] = used
+        steps = self._warped(call, self._collection(first, second)).datasets
+        values = {float(step.no_data_value[0]) for step in steps}
+        assert len(values) == 1
+        assert used not in values
+        assert [_counts(step)[0] for step in steps if 0.0 not in values] in ([], [0, 0])
+        assert _counts(steps[0])[1] == _counts(steps[1])[1] > 0
+
+    @pytest.mark.parametrize("full_first", [True, False])
+    def test_one_step_uses_every_value(self, full_first):
+        """A value for the other step would hide the cells of this one that hold it."""
+        full = np.resize(np.arange(256, dtype="uint8"), (20, 20))
+        other = np.full((20, 20), 7, "uint8")
+        steps = (full, other) if full_first else (other, full)
+        warped = self._collection(*steps).to_crs(3035).datasets
+        assert [step.no_data_value for step in warped] == [(None,), (None,)]
+        masks = [
+            step.raster.GetRasterBand(1).GetMaskBand().ReadAsArray() for step in warped
+        ]
+        np.testing.assert_array_equal(masks[0], masks[1])
+        assert set(np.unique(masks[0])) == {0, 255}

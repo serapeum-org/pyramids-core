@@ -94,6 +94,7 @@ from pyramids.dataset._exclude import (
     require_frame_interval,
     require_one_label_per_frame,
 )
+from pyramids.dataset._mask import counted_cells, give_mask
 from pyramids.dataset._plot_helpers import (
     ModeSpec,
     RenderRequest,
@@ -728,18 +729,22 @@ def _agree_on_one_sentinel(datasets: list[Dataset]) -> None:
     `t0` declaring `-9999` and `t1` declaring `-32768`, a genuine `-9999`
     observation in `t1` reads as a gap and `t1`'s actual gaps read as data.
 
-    `crop` is what produces such a stack. It derives a fill against each
-    raster's own values, so two timesteps of the same variable get different
-    answers whenever one of them happens to contain the other's fill. The steps
-    are reconciled here instead of at each call site: a value free across every
-    step is chosen, each step's own fill cells are rewritten to it, and all of
-    them then declare it.
+    `crop`, `to_crs` and `align` produce such a stack from steps that declare
+    nothing. They derive a fill against each raster's own values, so two
+    timesteps of the same variable get different answers whenever one of them
+    happens to contain the other's fill. The steps are reconciled here instead
+    of at each call site: a value free across every step is chosen, each step's
+    own fill cells are rewritten to it, and all of them then declare it. A step
+    that is a read-only view, as `to_crs` gives, is replaced by a copy first.
 
-    A stack whose steps already agree -- every per-timestep operation that
-    inherits its sentinel rather than deriving one -- returns immediately, so
-    this is only paid for where it is needed. So does one where any step
-    declares nothing, since there is no fill to reconcile and imposing one
-    would invent a sentinel the sources never had.
+    A step that uses every value of its type has a mask instead of a fill. The
+    fill of another step is then a real value of this one, so the other steps
+    get a mask as well, and none of them declares a value.
+
+    A stack whose steps already agree returns immediately, so this is only paid
+    for where it is needed. So does one where a step declares nothing and has no
+    mask either, since there is no fill to reconcile and imposing one would
+    invent a sentinel the sources never had.
 
     Args:
         datasets: One `Dataset` per timestep, modified in place.
@@ -750,6 +755,11 @@ def _agree_on_one_sentinel(datasets: list[Dataset]) -> None:
     """
     if len(datasets) < 2:
         return
+    masked = [counted_cells(ds.raster) is not None for ds in datasets]
+    if any(masked) and not all(masked):
+        for index, dataset in enumerate(datasets):
+            if not masked[index]:
+                datasets[index] = _marked_by_a_mask(dataset)
     declared = [ds.no_data_value for ds in datasets]
     if any(value is None for row in declared for value in row):
         return
@@ -784,10 +794,43 @@ def _agree_on_one_sentinel(datasets: list[Dataset]) -> None:
                 "the stack cannot be read through one sentinel; declare a "
                 "no-data value the data does not use before cropping"
             )
-        for dataset, array, fill in zip(datasets, arrays, fills, strict=True):
+        for index, (array, fill) in enumerate(zip(arrays, fills, strict=True)):
+            if datasets[index].access == "read_only":
+                datasets[index] = datasets[index].copy()
+            dataset = datasets[index]
             array[is_stored_no_data(array, fill)] = agreed
             dataset.io.write_array(array, band=band)
             dataset.bands._change_no_data_value_attr(band, dtype.type(agreed))
+
+
+def _marked_by_a_mask(dataset: Dataset) -> Dataset:
+    """A timestep whose gaps a mask marks, and not a no-data value.
+
+    Args:
+        dataset: The timestep. Its bands have to have their gaps in the same cells,
+            as a warp leaves them, because they share one mask.
+
+    Returns:
+        Dataset: A copy that declares no no-data value, with `0` and a mask in the
+        gaps. `dataset` itself when a band declares nothing, or the gaps of its
+        bands differ.
+    """
+    result = dataset
+    declared = dataset.no_data_value
+    if None not in declared:
+        cells = np.asarray(dataset.io.read_array(unpack=False, squeeze=False))
+        gaps = np.stack(
+            [is_stored_no_data(band, fill) for band, fill in zip(cells, declared)]
+        )
+        if (gaps == gaps[0]).all():
+            result = dataset.copy()
+            for index, band in enumerate(cells):
+                target = result.raster.GetRasterBand(index + 1)
+                target.DeleteNoDataValue()
+                target.WriteArray(np.where(gaps[0], 0, band).astype(band.dtype))
+                result._no_data_value[index] = None
+            give_mask(result.raster, ~gaps[0])
+    return result
 
 
 def _as_source(path: Any) -> str:
@@ -6481,10 +6524,10 @@ class DatasetCollection(CFHistoryMixin):
 
         Notes:
             The timesteps are reconciled onto one sentinel first -- see
-            :func:`_agree_on_one_sentinel`. A per-timestep operation that
-            inherits its sentinel leaves them already agreeing, so this costs
-            nothing for `to_crs` and `align`; `crop`, which derives a fill
-            against each raster's own values, can produce a stack that
+            :func:`_agree_on_one_sentinel`. Steps that declare a no-data value
+            inherit it and agree already, so this costs nothing for them.
+            `to_crs`, `align` and `crop` derive a fill for a step that declares
+            none, against its own values, so they can produce a stack that
             disagrees.
         """
         _agree_on_one_sentinel(datasets)
