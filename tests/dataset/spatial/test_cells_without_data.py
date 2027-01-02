@@ -14,7 +14,7 @@ import pytest
 from osgeo import gdal
 from shapely.geometry import Polygon, box
 
-from pyramids.dataset import Dataset, GeoReference
+from pyramids.dataset import Dataset, DatasetCollection, GeoReference
 from pyramids.netcdf import NetCDF
 
 pytestmark = pytest.mark.core
@@ -423,3 +423,33 @@ class TestTheValueOfTheEmptyCells:
         assert aligned.no_data_value == (None,)
         assert int(masked.sum()) == 500
         assert int((~masked).sum()) == 400
+
+
+class TestARasterMaskInAnotherCrs:
+    """`crop` with a raster mask puts the mask on the grid of the raster first."""
+
+    @staticmethod
+    def _mask(dtype, no_data, fill):
+        """Ten by ten cells of 1 in the middle of `fill`, reprojected to EPSG:3035."""
+        marks = np.full((20, 20), fill, dtype)
+        marks[5:15, 5:15] = 1
+        reference = GeoReference(geo=EUROPE, epsg=4326)
+        raster = Dataset.from_array(marks, geo_ref=reference, no_data_value=no_data)
+        return raster.spatial.to_crs(3035)
+
+    @pytest.mark.parametrize("source", ["uint8", "int16"])
+    @pytest.mark.parametrize("dtype", ["int16", "float32"])
+    def test_a_declared_value_that_the_raster_cannot_hold(self, dtype, source):
+        """A mask of -9999 on a byte raster cut nothing, without an error."""
+        cropped = _sevens(source).spatial.crop(self._mask(dtype, -9999, -9999))
+        assert cropped.shape == (1, 11, 12)
+        assert _counts(cropped)[2] == 110
+
+    def test_a_mask_that_uses_every_value(self):
+        """Its empty cells are marked by a mask band, and are cut as well."""
+        reference = GeoReference(geo=(-10.0, 1.0, 0.0, 60.0, 0.0, -1.0), epsg=4326)
+        every = np.arange(256, dtype="uint8").reshape(16, 16)
+        mask = Dataset.from_array(every, geo_ref=reference, no_data_value=None)
+        cropped = _sevens("uint8").spatial.crop(mask)
+        assert cropped.shape == (1, 8, 8)
+        assert _counts(cropped)[2] == 64

@@ -1,14 +1,50 @@
-"""Per-band mask-flag value object.
+"""Per-band mask-flag value object, and the mask that the bands of a raster share.
 
 Every GDAL raster band has a mask whose *nature* is described by a bitmask of
 ``GMF_*`` flags. :class:`MaskFlags` decodes that bitmask into four booleans so a
 caller can tell *why* a band is (or is not) masked — e.g. an explicit no-data
 value vs. an alpha band vs. a fully-valid band.
+
+:func:`counted_cells` and :func:`give_mask` read and write the one mask that the bands
+of a raster can share. It marks the cells without data where no value is free for that.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+import numpy as np
+from osgeo import gdal
+
+
+def counted_cells(raster: gdal.Dataset) -> np.ndarray | None:
+    """The cells that count, for a raster whose bands share a mask.
+
+    Args:
+        raster: The raster to ask.
+
+    Returns:
+        np.ndarray | None: `True` for a cell that holds data. `None` when the bands have no
+        mask of their own, so a no-data value, an alpha band or nothing marks the gaps.
+    """
+    band = raster.GetRasterBand(1)
+    counted = None
+    if band.GetMaskFlags() == gdal.GMF_PER_DATASET:
+        counted = band.GetMaskBand().ReadAsArray() != 0
+    return counted
+
+
+def give_mask(raster: gdal.Dataset, counted: np.ndarray) -> None:
+    """Give the bands of a raster one mask.
+
+    Args:
+        raster: The raster, which is changed in place.
+        counted: `True` for a cell that holds data.
+    """
+    raster.CreateMaskBand(gdal.GMF_PER_DATASET)
+    raster.GetRasterBand(1).GetMaskBand().WriteArray(
+        np.where(counted, 255, 0).astype("uint8")
+    )
 
 
 @dataclass(frozen=True)

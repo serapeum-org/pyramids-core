@@ -62,6 +62,7 @@ if TYPE_CHECKING:
 
 from pyramids.base._grid import grid_size
 from pyramids.base.georeference import GeoReference
+from pyramids.dataset._mask import counted_cells, give_mask
 from pyramids.dataset.engines._base import _Engine
 from pyramids.dataset.engines._validate import check_all_touched
 from pyramids.dataset.engines._warp import carry_raster_metadata, warp_to_dataset
@@ -1512,9 +1513,8 @@ class _Spatial(_Engine["Dataset"]):
         Raises:
             NoDataValueError: A band uses every value that could mark its empty cells.
         """
-        declared = self._ds.no_data_value
         kinds = [np.dtype(kind) for kind in self._ds.numpy_dtype]
-        stated = all(fits_dtype(value, kind) for value, kind in zip(declared, kinds))
+        stated = self._states_its_no_data()
         wide = any(kind.kind in "iu" and kind.itemsize == 8 for kind in kinds)
         fills = None
         if not stated or wide:
@@ -1524,6 +1524,13 @@ class _Spatial(_Engine["Dataset"]):
             if not all(_survives_a_c_double(fill) for fill in fills):
                 fills = None
         return fills
+
+    def _states_its_no_data(self) -> bool:
+        """Whether every band declares a no-data value that it can store."""
+        return all(
+            fits_dtype(value, np.dtype(kind))
+            for value, kind in zip(self._ds.no_data_value, self._ds.numpy_dtype)
+        )
 
     def _empty_cell_marks(self, window: Bbox | None = None) -> tuple[list | None, bool]:
         """How a warp marks the cells that it leaves without data: by a value, or by a mask.
@@ -1617,10 +1624,7 @@ class _Spatial(_Engine["Dataset"]):
         )
         reached.SetGeoTransform(target.GetGeoTransform())
         gdal.ReprojectImage(counted, reached, source_crs, target_crs, method)
-        target.CreateMaskBand(gdal.GMF_PER_DATASET)
-        target.GetRasterBand(1).GetMaskBand().WriteArray(
-            np.where(reached.ReadAsArray() > 0, 255, 0).astype("uint8")
-        )
+        give_mask(target, reached.ReadAsArray() > 0)
 
     @staticmethod
     def _declare_fills(dst_obj: Any, fills: list) -> None:
@@ -2180,9 +2184,10 @@ class _Spatial(_Engine["Dataset"]):
         fills, masked = reprojected_raster_b.spatial._empty_cell_marks()
         marks = fills or reprojected_raster_b.no_data_value
         target_kind = np.dtype(src.numpy_dtype[0])
-        derived = fills is not None or reprojected_raster_b is not self._ds
+        derived = None not in marks and not self._states_its_no_data()
         if derived and not all(fits_dtype(mark, target_kind) for mark in marks):
             # The result has the type of the reference, which cannot hold a derived value.
+            # A value that the raster declares itself is cast to that type, as it always was.
             masked = True
         dst_obj = self._ds.__class__._build_dataset(
             src.columns,
@@ -2243,7 +2248,9 @@ class _Spatial(_Engine["Dataset"]):
             )
         if not self._check_alignment(mask):
             # first align the mask with the src raster
-            mask = cast("Dataset", mask).spatial.align(self._ds)
+            mask = self._with_declared_gaps(
+                cast("Dataset", mask).spatial.align(self._ds)
+            )
         # crop the src raster with the aligned mask
         dst_obj = self._crop_aligned(mask)
 
@@ -2258,6 +2265,33 @@ class _Spatial(_Engine["Dataset"]):
             _Spatial._as_base_dataset(dst_obj)
         )
         return dst_obj
+
+    @staticmethod
+    def _with_declared_gaps(mask: Dataset) -> Dataset:
+        """A raster mask whose gaps a no-data value marks.
+
+        :meth:`align` marks the cells that a raster does not reach by a mask when it has no
+        value for them, and a crop looks for the gaps of its mask by value.
+
+        Args:
+            mask: The mask, on the grid of the raster that is cropped.
+
+        Returns:
+            Dataset: `mask`, or the cells of its own mask as a raster that declares `0`.
+        """
+        counted = counted_cells(mask.raster)
+        if counted is not None:
+            mask = mask.__class__._build_dataset(
+                mask.columns,
+                mask.rows,
+                1,
+                gdal.GDT_Byte,
+                mask.geotransform,
+                mask.crs,
+                0,
+                array=counted.astype("uint8"),
+            )
+        return mask
 
     @staticmethod
     def _base_dataset_class(source: type) -> type[Dataset]:
@@ -2974,11 +3008,9 @@ class _Spatial(_Engine["Dataset"]):
         no_data_mask = _Spatial._gaps_in(big_array, declared)
         if big_array.ndim not in (2, 3):
             raise ValueError("Array must be 2D or 3D")
-        first_band = src.raster.GetRasterBand(1)
-        counts = None
-        if first_band.GetMaskFlags() == gdal.GMF_PER_DATASET:
+        counts = counted_cells(src.raster)
+        if counts is not None:
             # A band without a value to spare has its empty cells in a mask.
-            counts = first_band.GetMaskBand().ReadAsArray() != 0
             no_data_mask = no_data_mask | ~counts
         # A row or column is empty when it is a gap in every band.
         bands = (0,) if big_array.ndim == 3 else ()
@@ -3012,10 +3044,7 @@ class _Spatial(_Engine["Dataset"]):
         )
         if counts is not None:
             kept = counts[x_ind : valid_rows[-1] + 1, y_ind : valid_cols[-1] + 1]
-            new_src.raster.CreateMaskBand(gdal.GMF_PER_DATASET)
-            new_src.raster.GetRasterBand(1).GetMaskBand().WriteArray(
-                np.where(kept, 255, 0).astype("uint8")
-            )
+            give_mask(new_src.raster, kept)
         # Preserve the source CRS from its WKT rather than round-tripping
         # through src.epsg: a custom CRS with no EPSG (e.g. a spherical-earth
         # GRIB GEOGCS) has no resolvable code, so passing epsg=src.epsg would
