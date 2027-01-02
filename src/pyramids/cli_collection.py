@@ -167,7 +167,8 @@ def _shares_one_grid(args: argparse.Namespace, coll: DatasetCollection) -> bool 
         coll: The stack that they opened.
 
     Returns:
-        bool | None: `None` for a Zarr store, which is already one cube.
+        bool | None: `True` when every other raster is on the grid of the first one, `False`
+            when one is not, and `None` for a Zarr store, which is already one cube.
     """
     shares: bool | None = None
     if getattr(args, "source", "files") != "zarr":
@@ -654,12 +655,18 @@ def _write_raster(
 ) -> int:
     """Open the stack, build a single-raster result, and write it to `args.output`.
 
+    The stack has to be on one grid, since every result built here combines the same cell
+    of each raster.
+
     Args:
         args: Parsed args carrying the open options, `output` and `overwrite`.
         build: A callable mapping the opened stack to a `Dataset`.
 
     Returns:
         int: `0` on success.
+
+    Raises:
+        pyramids.base._errors.AlignmentError: A raster is not on the grid of the first one.
     """
     refuse_existing(args.output, args.overwrite)
     result = build(_open_collection(args, same_grid=True))
@@ -673,6 +680,8 @@ def _write_stack(
 ) -> int:
     """Open the stack, build a per-timestep collection result, and write it to a directory.
 
+    The stack has to be on one grid, as for `_write_raster`.
+
     Args:
         args: Parsed args carrying the open options, `output`, `driver` and
             `overwrite`.
@@ -680,6 +689,9 @@ def _write_stack(
 
     Returns:
         int: `0` on success.
+
+    Raises:
+        pyramids.base._errors.AlignmentError: A raster is not on the grid of the first one.
     """
     refuse_non_empty_dir(args.output, args.overwrite)
     result = build(_open_collection(args, same_grid=True))
