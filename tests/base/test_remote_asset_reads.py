@@ -288,15 +288,16 @@ def test_a_source_that_cannot_be_opened_is_named_as_it_was_given(serve, tmp_path
 def test_a_grouped_read_keeps_the_sidecars_of_a_local_source(serve, tmp_path):
     """The requester-pays signer sets the option that would hide them."""
     server = serve()
-    local = gdal.GetDriverByName("PNG").CreateCopy(
-        str(tmp_path / "local.png"),
-        gdal.GetDriverByName("MEM").Create("", 4, 4, 1, gdal.GDT_Byte),
+    path = tmp_path / "local.tif"
+    local = gdal.GetDriverByName("GTiff").Create(
+        str(path), 4, 4, 1, gdal.GDT_Float32, ["PROFILE=BASELINE"]
     )
     local.SetGeoTransform((0.0, 1.0, 0.0, 4.0, 0.0, -1.0))
     local.SetProjection(sr_from_epsg(4326).ExportToWkt())
     local = None
+    assert path.with_name("local.tif.aux.xml").exists()
     items = [{**server.item("a"), "bbox": [0, 0, 4, 4]} for _ in range(2)]
-    items[1]["assets"]["a"]["href"] = str(tmp_path / "local.png")
+    items[1]["assets"]["a"]["href"] = str(path)
     cube = DatasetCollection.from_stac(
         items, asset="a", groupby="solar_day", signer=AWSRequesterPaysSigner()
     )

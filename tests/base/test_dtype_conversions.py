@@ -8,6 +8,7 @@ from pyramids.base._catalog import (
     Catalog,
 )
 from pyramids.base._color_interp import (
+    COLOR_NAMES,
     color_name_to_gdal_constant,
     gdal_constant_to_color_name,
 )
@@ -138,6 +139,16 @@ def test_color_name_to_gdal_constant():
     assert color_name_to_gdal_constant("blue") == 5
     with pytest.raises(ValueError):
         color_name_to_gdal_constant("fff")
+
+
+@pytest.mark.parametrize("name", COLOR_NAMES)
+def test_every_color_name_has_a_constant_of_its_own(name):
+    """The two lookups are each other's inverse."""
+    constant = color_name_to_gdal_constant(name)
+    assert (
+        gdal.GetColorInterpretationName(constant).lower().startswith(name[:3].lower())
+    )
+    assert gdal_constant_to_color_name(constant) == name
 
 
 def test_gdal_constant_to_color_name():

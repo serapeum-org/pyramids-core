@@ -58,6 +58,17 @@ from numpy.typing import NDArray
 
 from pyramids.base.georeference import GeoReference
 
+__all__ = [
+    "ArrayLike",
+    "FloatArray",
+    "LazySpatialObject",
+    "NDArray",
+    "RasterLike",
+    "SpatialObject",
+    "as_numpy",
+    "is_lazy",
+]
+
 if TYPE_CHECKING:  # pragma: no cover - only for type checkers
     import dask.array as da  # noqa: F401
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import warnings
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast, overload
 from xml.sax.saxutils import escape  # nosec B406 - output escaping only
@@ -48,6 +49,7 @@ from pyramids.base.crs import (
 )
 from pyramids.dataset._seam import (
     _crop_seam_halves,
+    _NoWholeCellError,
     _require_antimeridian_seam,
     _stitch_lon_halves,
 )
@@ -67,6 +69,22 @@ from pyramids.dataset.engines._warp import dst_srs_arg as _dst_srs_arg
 from pyramids.dataset.engines.vectorize import _Vector
 from pyramids.dataset.transform import GeoTransform
 from pyramids.dataset.window import _GRID_SNAP_TOLERANCE, Window
+
+_WHOLE_CELL_SLACK = 1e-3
+"""How far inside a grid line, in cells, an edge still counts as on it for `touch=False`.
+
+This is the value of GDAL's `cropToCutline`, which chose these cells before. It is wider than
+`_GRID_SNAP_TOLERANCE`, so a crop on a north-up grid keeps the cells it always had.
+"""
+
+_NO_DATA_KEPT = (
+    "crop produced no valid pixels: the bbox / polygon does not overlap any valid (non-no-data) "
+    "data in the dataset."
+)
+_NO_WHOLE_CELL = (
+    "crop produced no valid pixels: no whole cell lies inside the bounding box of the polygon. "
+    "Pass touch=True to keep the cells whose centre it holds."
+)
 
 
 @overload
@@ -635,6 +653,9 @@ class _Spatial(_Engine["Dataset"]):
                 gdal_band = dst.GetRasterBand(band + 1)
                 gdal_band.WriteArray(gdal_band.ReadAsArray()[:, order])
             dst.SetGeoTransform(gt)
+        undeclared = self._undeclared_crs()
+        if undeclared:
+            dst.SetProjection(undeclared)
         return self._ds.__class__(dst)
 
     @staticmethod
@@ -2144,6 +2165,46 @@ class _Spatial(_Engine["Dataset"]):
         return window
 
     @staticmethod
+    def _whole_cells_bounds(src: RasterBase, feature: FeatureCollection) -> Bbox | None:
+        """The bounds of the whole cells inside the bounding box of the cutline.
+
+        They are what `touch=False` keeps. GDAL would find them itself with `cropToCutline`,
+        but it takes the raster to be north-up. On a south-up one it leaves the rows alone, or
+        changes the size of the cells, and a box that holds no whole cell gives it cells of
+        zero or negative size.
+
+        Args:
+            src: The raster being cropped.
+            feature: The cutline, in the CRS of `src`. One without a CRS is taken as lon/lat
+                when `src` has a CRS, as GDAL takes it.
+
+        Returns:
+            Bbox | None:
+                `(west, south, east, north)`, which can reach beyond the raster. `None` leaves
+                the choice to GDAL: the grid is rotated, or the box has no area.
+
+        Raises:
+            ValueError: No whole cell lies inside the box.
+        """
+        bounds: Bbox | None = None
+        if src.crs and feature.crs is None:
+            feature = _Spatial._cutline_in_source_crs(src, feature.set_crs("OGC:CRS84"))
+        west, south, east, north = (float(v) for v in feature.total_bounds)
+        grid = GeoTransform(*src.raster.GetGeoTransform())
+        has_area = math.isfinite(west + south + east + north) and west < east
+        if grid.is_axis_aligned and has_area and south < north:
+            edges = grid.invert(np.array([west, east]), np.array([south, north]))
+            first = [math.ceil(float(edge.min()) - _WHOLE_CELL_SLACK) for edge in edges]
+            last = [math.floor(float(edge.max()) + _WHOLE_CELL_SLACK) for edge in edges]
+            if first[0] >= last[0] or first[1] >= last[1]:
+                raise _NoWholeCellError(_NO_WHOLE_CELL)
+            x, y = grid.apply(
+                np.array([first[0], last[0]]), np.array([first[1], last[1]])
+            )
+            bounds = (float(x.min()), float(y.min()), float(x.max()), float(y.max()))
+        return bounds
+
+    @staticmethod
     def _cutline_segment_length(
         src: RasterBase, feature: FeatureCollection
     ) -> float | None:
@@ -2363,6 +2424,7 @@ class _Spatial(_Engine["Dataset"]):
         feature: FeatureCollection | GeoDataFrame,
         touch: bool = True,
         cutline_all_touched: bool = False,
+        for_rows: bool = False,
     ) -> Dataset:
         """Crop raster with polygon.
 
@@ -2373,18 +2435,26 @@ class _Spatial(_Engine["Dataset"]):
             feature (FeatureCollection | GeoDataFrame):
                 Vector mask.
             touch (bool):
-                `False` cuts the result to the cells that lie wholly in the bounding box of the polygon,
-                and to its columns only on a south-up raster, where cells that are not square also
-                get another size. Defaults to True.
+                `False` cuts the result to the cells that lie wholly in the bounding box of the polygon.
+                Defaults to True.
             cutline_all_touched (bool):
                 Rasterize the cutline with `CUTLINE_ALL_TOUCHED=TRUE`, keeping every cell the cutline overlaps
                 rather than only cells whose centre it contains. Set by the `bbox=` crop so its reprojection /
                 rotated-grid fallback matches the windowed fast path's overlap semantics, and by
                 `all_touched=True`. Defaults to False, GDAL's own rule. Ignored when `touch` is False.
+            for_rows (bool):
+                Crop for a table, which drops the gaps itself. The result is not trimmed, because that moves the
+                cells behind an empty row or column. When a band declares no no-data value, all bands become `float64`
+                with `NaN` outside. When the polygon holds no centre the result is all gaps, where the crop otherwise
+                raises. Needs `touch=True`.
 
         Returns:
             Dataset:
                 Cropped dataset.
+
+        Raises:
+            TypeError: `feature` is not a vector.
+            ValueError: No cell that the polygon keeps holds data, or no whole cell fits in its bounding box.
         """
         if isinstance(feature, GeoDataFrame):
             feature = FeatureCollection(feature)
@@ -2393,6 +2463,18 @@ class _Spatial(_Engine["Dataset"]):
                 raise TypeError(
                     f"The function takes only a FeatureCollection or GeoDataFrame, given {type(feature)}"
                 )
+
+        undeclared = self._undeclared_crs()
+        if undeclared:
+            # GDAL reads the CRS off the raster, and so do the helpers below. A view that
+            # declares it stands in for the raster of a NetCDF variable that does not.
+            view = gdal.Translate(
+                "", self._ds.raster, format="VRT", outputSRS=undeclared
+            )
+            stand_in = _Spatial._base_dataset_class(self._ds.__class__)(view)
+            return stand_in.spatial._crop_with_polygon_warp(
+                feature, touch, cutline_all_touched, for_rows
+            )
 
         # gdal.Warp's cutlineDSName needs a *path*; stage the vector in
         # /vsimem/ through the internal OGR bridge. The path is unlinked
@@ -2410,24 +2492,18 @@ class _Spatial(_Engine["Dataset"]):
         # border, so peak memory tracked the *source*, not the crop (#854). Bound the
         # warp to the cutline's own window first: the trimmed result is identical
         # because every non-no-data cell lives inside that window, but the read shrinks
-        # from the source to the crop. cropToCutline already bounds the touch=False path.
+        # from the source to the crop. With touch=False the window is the crop itself.
         feature = self._cutline_in_source_crs(self._ds, feature)
-        window = self._cutline_window_bounds(self._ds, feature) if touch else None
-        # The cells outside the cutline have to hold something, and GDAL's
-        # default is `0` -- indistinguishable from a real observation, and
-        # declared nowhere. A band whose own sentinel is storable keeps it
-        # (`fills` is then `None` and the warp is unchanged); one whose
-        # sentinel cannot be stored gets a value derived against its data, the
-        # same as the raster-mask crop, so `crop` answers the same way whichever
-        # mask it is given.
-        fills = self._derived_crop_fills()
+        find_window = self._cutline_window_bounds if touch else self._whole_cells_bounds
+        window = find_window(self._ds, feature)
+        fills, kind = self._marks_outside(for_rows)
         # Pin the resolution to the source's own so the windowed warp is a pixel-exact
         # subset and cannot resample; only needed when a window is set.
         gt = self._ds.raster.GetGeoTransform() if window else None
         with _feature_ogr.as_vsimem_path(feature) as cutline_path:
             warp_options = gdal.WarpOptions(
                 format="VRT",
-                cropToCutline=not touch,
+                cropToCutline=not touch and window is None,
                 cutlineDSName=cutline_path,
                 # State the cutline's CRS rather than letting GDAL read it back from
                 # the staged file. The cutline is staged as GeoJSON, which can name a
@@ -2447,6 +2523,7 @@ class _Spatial(_Engine["Dataset"]):
                     else None
                 ),
                 dstNodata=(None if fills is None else self._warp_nodata(fills)),
+                outputType=kind,
             )
             # `_base_dataset_class` already returns a `type[Dataset]`; the cast is for the
             # checker's benefit only.
@@ -2473,63 +2550,72 @@ class _Spatial(_Engine["Dataset"]):
                 # place. Setting it from what we asked for makes every width
                 # answer the same way.
                 self._declare_fills(dst_obj, fills)
-            if touch:
-                dst_obj = _Spatial._correct_wrap_cutline_error(dst_obj)
+            return _Spatial._settled_crop(dst_obj, touch, cutline_all_touched, for_rows)
 
-        return dst_obj
+    def _marks_outside(self, for_rows: bool) -> tuple[list | None, int]:
+        """What the warp writes into the cells outside a polygon.
 
-    @staticmethod
-    def _correct_wrap_cutline_error(src: Dataset) -> Dataset:
-        """Trim the all-nodata border GDAL leaves after a cutline warp.
-
-        ``gdal.Warp`` with ``cropToCutline=False`` (the ``touch=True``
-        crop path) keeps the source grid and fills the cells outside the
-        cutline with the no-data value, producing a frame of fully-nodata
-        rows and columns around the real data. This rebuilds the dataset
-        from the array with those edge rows/columns removed and the
-        geotransform shifted to the new top-left corner.
-
-        The output CRS is copied from the source **WKT** (``src.crs``)
-        rather than round-tripped through ``src.epsg``: a custom CRS with
-        no resolvable EPSG (e.g. a spherical-earth GRIB GEOGCS) would
-        otherwise be relabelled — or, before issue #403 was fixed, crash
-        on ``sr_from_epsg`` — so the exact source CRS is preserved. When the
-        source is unprojected (``src.crs`` is empty) the copy is skipped, so
-        the rebuilt dataset keeps the :meth:`Dataset.from_array`
-        default CRS instead of having its projection wiped to empty.
+        The cells outside the cutline have to hold something, and GDAL's default is `0`,
+        which looks like a real observation and is declared nowhere. A band whose own
+        sentinel is storable keeps it. One whose sentinel cannot be stored gets a value
+        derived against its data, the same as the raster-mask crop, so `crop` answers the
+        same way whichever mask it is given.
 
         Args:
-            src (Dataset): Result of the cutline warp, expected to carry a
-                fully-nodata border. Its single no-data value
-                (``src.no_data_value[0]``) marks the cells to trim. The
-                backing array must be 2D (single band) or 3D
-                (band, row, col).
+            for_rows: See :meth:`_crop_with_polygon_warp`.
 
         Returns:
-            Dataset: A new in-memory dataset with the all-nodata border
-            rows/columns removed, the geotransform shifted to the trimmed
-            top-left corner, and the no-data value and band count preserved.
-            The CRS is the source CRS, or the ``from_array`` default
-            when the source is unprojected.
+            tuple[list | None, int]: A value for each band, or `None` to leave the warp
+            unchanged, and the GDAL type that the bands need to hold it.
+        """
+        fills, kind = self._derived_crop_fills(), gdal.GDT_Unknown
+        if for_rows and None in self._ds.no_data_value:
+            fills, kind = [np.nan] * self._ds.band_count, gdal.GDT_Float64
+        return fills, kind
+
+    @staticmethod
+    def _settled_crop(
+        crop: Dataset, touch: bool, cutline_all_touched: bool, for_rows: bool
+    ) -> Dataset:
+        """Trim the result of a polygon warp, or refuse it when it holds nothing.
+
+        Args:
+            crop: What the warp gave.
+            touch: See :meth:`_crop_with_polygon_warp`, as for the other two.
+            cutline_all_touched: Whether the polygon keeps the cells that it only touches.
+            for_rows: Whether the crop is made for a table.
+
+        Returns:
+            Dataset: `crop`, trimmed when `touch` is given and it is not for a table.
 
         Raises:
-            ValueError: If the source array is neither 2D nor 3D.
-
-        See Also:
-            Spatial.crop: Caller that applies this correction when
-                ``touch=True``.
-
-        References:
-            https://github.com/serapeum-org/pyramids-core/issues/74
+            ValueError: No cell holds data, or no whole cell fits in the box.
         """
-        # `unpack=False`: the trim deletes whole rows and columns and writes the rest
-        # back untouched, so it moves stored counts -- and the sentinel it matches them
-        # against is a stored value too, which a physical read would never equal.
-        # `carry_packing` hands the recipe to the rebuilt raster below.
-        # `squeeze=True` keeps the classic `(bands, rows, cols)` (or 2-D) this trim rebuild
-        # expects — it raises on a 4-D+ array — not the dimension-preserving default (#1241).
-        big_array = src._read_array(unpack=False, squeeze=True)
-        declared = src.no_data_value
+        if for_rows:
+            cells = crop._read_array(unpack=False, squeeze=True)
+            empty = _Spatial._gaps_in(cells, crop.no_data_value).all()
+            if empty and cutline_all_touched:
+                raise ValueError(_NO_DATA_KEPT)
+        elif touch:
+            crop = _Spatial._correct_wrap_cutline_error(crop)
+        elif not GeoTransform(*crop.geotransform).is_north_up:
+            # GDAL chose the cells of a rotated grid, and does not check that one fits.
+            raise _NoWholeCellError(_NO_WHOLE_CELL)
+        return crop
+
+    @staticmethod
+    def _gaps_in(
+        array: np.typing.NDArray, declared: Sequence[Any]
+    ) -> np.typing.NDArray:
+        """Which stored cells of a raster hold the no-data value of their band.
+
+        Args:
+            array: The stored cells, 2D for one band and 3D for several.
+            declared: The no-data value of each band.
+
+        Returns:
+            np.ndarray: A boolean array of the shape of `array`.
+        """
         # Not `==`: a NaN sentinel never equals itself, so `==` marks nothing
         # and the all-no-data frame GDAL leaves after a cutline warp survives
         # -- an oversized crop carrying a no-data border.
@@ -2544,21 +2630,76 @@ class _Spatial(_Engine["Dataset"]):
         # of the band's values at storage tolerance, so that is the tolerance
         # the consumer has to ask with, or it deletes data the search
         # deliberately preserved.
-        if big_array.ndim == 3:
+        if array.ndim == 3:
             # Per band, with each band's own sentinel. Asking band 0's of all
             # of them was harmless while every band declared the same value,
             # and stopped being so once a fill is derived per band: a raster
             # whose second band declares `0` while its first declares `-9999`
             # had its whole border judged against `-9999`, matched nothing in
             # band 2, and was never trimmed at all.
-            no_data_mask = np.stack(
+            gaps = np.stack(
                 [
                     is_stored_no_data(band_values, declared[index])
-                    for index, band_values in enumerate(big_array)
+                    for index, band_values in enumerate(array)
                 ]
             )
         else:
-            no_data_mask = is_stored_no_data(big_array, declared[0])
+            gaps = is_stored_no_data(array, declared[0])
+        return np.asarray(gaps)
+
+    @staticmethod
+    def _correct_wrap_cutline_error(src: Dataset) -> Dataset:
+        """Trim the all-nodata border GDAL leaves after a cutline warp.
+
+        `gdal.Warp` with `cropToCutline=False` (the `touch=True`
+        crop path) keeps the source grid and fills the cells outside the
+        cutline with the no-data value, producing a frame of fully-nodata
+        rows and columns around the real data. This rebuilds the dataset
+        from the array with those rows/columns removed and the
+        geotransform shifted to the new top-left corner. An all-nodata row
+        or column between two parts of the data is removed too, so the cells
+        behind it move. A crop that is made for a table is not trimmed.
+
+        The output CRS is copied from the source **WKT** (`src.crs`)
+        rather than round-tripped through `src.epsg`: a custom CRS with
+        no resolvable EPSG (e.g. a spherical-earth GRIB GEOGCS) would
+        otherwise be relabelled — or, before issue #403 was fixed, crash
+        on `sr_from_epsg` — so the exact source CRS is preserved. A source
+        without a CRS gives a result without one (#2156).
+
+        Args:
+            src (Dataset): Result of the cutline warp, expected to carry a
+                fully-nodata border. The no-data value of each band marks
+                its gaps, and a row or column goes when it is a gap in
+                every band. The backing array must be 2D (single band) or
+                3D (band, row, col).
+
+        Returns:
+            Dataset: A new in-memory dataset with the all-nodata
+            rows/columns removed, the geotransform shifted to the trimmed
+            top-left corner, and the no-data value and band count preserved.
+            The CRS is that of the source, and there is none when the source has none.
+
+        Raises:
+            ValueError: If the source array is neither 2D nor 3D, or holds
+                nothing but gaps.
+
+        See Also:
+            Spatial.crop: Caller that applies this correction when
+                `touch=True`.
+
+        References:
+            https://github.com/serapeum-org/pyramids-core/issues/74
+        """
+        # `unpack=False`: the trim deletes whole rows and columns and writes the rest
+        # back untouched, so it moves stored counts -- and the sentinel it matches them
+        # against is a stored value too, which a physical read would never equal.
+        # `carry_packing` hands the recipe to the rebuilt raster below.
+        # `squeeze=True` keeps the classic `(bands, rows, cols)` (or 2-D) this trim rebuild
+        # expects — it raises on a 4-D+ array — not the dimension-preserving default (#1241).
+        big_array = src._read_array(unpack=False, squeeze=True)
+        declared = src.no_data_value
+        no_data_mask = _Spatial._gaps_in(big_array, declared)
         # Find rows and columns to be removed
         if big_array.ndim == 2:
             rows_to_remove = np.all(no_data_mask, axis=1)
@@ -2581,10 +2722,7 @@ class _Spatial(_Engine["Dataset"]):
         valid_rows = np.nonzero(~rows_to_remove)[0]
         valid_cols = np.nonzero(~cols_to_remove)[0]
         if valid_rows.size == 0 or valid_cols.size == 0:
-            raise ValueError(
-                "crop produced no valid pixels: the bbox / polygon does not "
-                "overlap any valid (non-no-data) data in the dataset."
-            )
+            raise ValueError(_NO_DATA_KEPT)
         x_ind = valid_rows[0]
         y_ind = valid_cols[0]
         # Use the source's separate X/Y pixel sizes (gt[1], gt[5]) rather than a single cell_size, so
@@ -2598,14 +2736,14 @@ class _Spatial(_Engine["Dataset"]):
         new_src = src.from_array(
             small_array,
             no_data_value=src.no_data_value,
-            geo_ref=GeoReference(geo=new_gt),
+            geo_ref=GeoReference(geo=new_gt, epsg=None),
         )
         # Preserve the source CRS from its WKT rather than round-tripping
         # through src.epsg: a custom CRS with no EPSG (e.g. a spherical-earth
         # GRIB GEOGCS) has no resolvable code, so passing epsg=src.epsg would
         # relabel — or, before issue #403 was fixed, crash on — the output.
-        # Skip when the source is unprojected: setting an empty WKT would
-        # wipe the from_array default, so leave that default in place.
+        # A source without a CRS gives a result without one: nothing says that its
+        # coordinates are degrees.
         if src.crs:
             new_src.crs = src.crs
         carry_packing(src._raster, new_src._raster)
@@ -2755,9 +2893,8 @@ class _Spatial(_Engine["Dataset"]):
                 centre, and `False` also leaves out a cell that sticks out of the bounding box of
                 the polygon. To keep the cells that the polygon only touches, pass
                 `all_touched=True`. With a `bbox`, `True` keeps every cell that the box overlaps
-                and `False` those that lie wholly in it. On a south-up raster `False` cuts the
-                columns only, and gives cells that are not square another size. A raster mask takes
-                no notice of it. Default is True.
+                and `False` those that lie wholly in it. A raster mask takes no notice of it.
+                Default is True.
             bbox (Bbox | list[float] | None, keyword-only):
                 `(west, south, east, north)` quadruple in the CRS named by
                 `epsg`. Internally wrapped in a one-row
@@ -2795,6 +2932,10 @@ class _Spatial(_Engine["Dataset"]):
 
         Hint:
             - If the mask is a dataset with multi-bands, the `crop` method will use the first band as the mask.
+
+        Note:
+            The result has the CRS of this raster. If the raster has none, neither has
+            the result, whatever the CRS of the mask.
 
         Note:
             A `bbox` crop keeps **every pixel the box overlaps** (the all-touched
@@ -2846,8 +2987,9 @@ class _Spatial(_Engine["Dataset"]):
             TypeError: `mask` is not a `Dataset`, `FeatureCollection` or
                 `GeoDataFrame`.
             ValueError: `all_touched=True` is given with `touch=False`, or with a raster `mask`.
-                Also, no cell that holds data is kept, unless `touch=False` is given or the raster
-                declares no no-data value. A raster without one comes back filled with zeros.
+                With `touch=False`, no whole cell lies inside the bounding box of the polygon.
+                Otherwise, no cell that holds data is kept, unless the raster declares no no-data
+                value. A raster without one comes back filled with zeros.
 
         Examples:
             - Crop the raster using a polygon mask.
@@ -2953,6 +3095,24 @@ class _Spatial(_Engine["Dataset"]):
 
               ```
 
+            - `touch=False` leaves out the cells that stick out of the bounding box of the polygon:
+
+              ```python
+              >>> import geopandas as gpd
+              >>> import numpy as np
+              >>> from shapely.geometry import box
+              >>> from pyramids.dataset import Dataset, GeoReference
+              >>> raster = Dataset.from_array(
+              ...     np.arange(16.0).reshape(4, 4),
+              ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
+              ... )
+              >>> area = gpd.GeoDataFrame(geometry=[box(0.4, 0.4, 3.0, 3.0)], crs=4326)
+              >>> raster.spatial.crop(area).io.read_array().tolist()
+              [[4.0, 5.0, 6.0], [8.0, 9.0, 10.0], [12.0, 13.0, 14.0]]
+              >>> raster.spatial.crop(area, touch=False).io.read_array().tolist()
+              [[5.0, 6.0], [9.0, 10.0]]
+
+              ```
             - Crop using a `(west, south, east, north)` bbox tuple instead of
               a hand-built `FeatureCollection` (the bbox CRS defaults to the
               dataset's own):

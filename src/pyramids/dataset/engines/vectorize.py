@@ -26,6 +26,7 @@ from pyramids.base._domain import is_no_data, is_stored_no_data
 from pyramids.base._dtypes import (
     gdal_to_ogr_dtype,
 )
+from pyramids.base._packing import _is_identity_packing
 from pyramids.base._tracing import _MAX_STEPS, _integrate_paths, _time_bracket
 from pyramids.base.crs import (
     crs_equal,
@@ -1332,7 +1333,9 @@ class _Vector(_Engine["Dataset"]):
                 `values=True` with an explicit `dropna=False` is refused (the value table
                 always drops gaps).
             mask: A `GeoDataFrame` to crop to before converting — honoured on both the values
-                and the geometry-only path. Cells are selected by `touch`.
+                and the geometry-only path. Cells are selected by `touch`. Each keeps its place, and
+                each column the name of its band. It keeps the type too, unless the band is packed or
+                the column holds a gap.
             touch: With `mask`, take every cell the mask overlaps (`True`, the default), or only
                 those whose centre it holds. A grid with 2-D coordinates is always taken by the
                 centres.
@@ -1354,8 +1357,9 @@ class _Vector(_Engine["Dataset"]):
         Raises:
             ValueError: `geometry` is neither `"point"` nor `"polygon"`; `location` is neither
                 `"center"` nor `"corner"`; `values=True` was combined with an explicit
-                `dropna=False`; `bands=` was combined with `values=False`; or a `bands=` index
-                is empty, out of range, or duplicated.
+                `dropna=False`; `bands=` was combined with `values=False`; a `bands=` index
+                is empty, out of range, or duplicated; or the `mask` touches no cell that holds
+                data. With `touch=False` a mask that holds no centre gives an empty table instead.
             TypeError: `bands=` is a `bool` or a `str` (see
                 :func:`~pyramids.base._band_layout.normalize_band_selection`).
 
@@ -1419,6 +1423,26 @@ class _Vector(_Engine["Dataset"]):
                 [1.0, 3.0, 4.0]
 
                 ```
+            - Two fields as the mask — the second one covers the centre of cell 15 and touches 16:
+                ```python
+                >>> import numpy as np
+                >>> import geopandas as gpd
+                >>> from shapely.geometry import box
+                >>> from pyramids.dataset import Dataset, GeoReference
+                >>> ds = Dataset.from_array(
+                ...     np.arange(1.0, 17.0).reshape(4, 4),
+                ...     geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 4.0, 0.0, -1.0), epsg=4326),
+                ... )
+                >>> fields = gpd.GeoDataFrame(
+                ...     geometry=[box(0.1, 3.1, 0.9, 3.9), box(2.1, 0.1, 3.4, 0.9)], crs=4326
+                ... )
+                >>> ds.vector.to_geodataframe(mask=fields)["Band_1"].tolist()
+                [1.0, 15.0, 16.0]
+                >>> inside = ds.vector.to_geodataframe(mask=fields, touch=False)
+                >>> [point.wkt for point in inside.geometry]
+                ['POINT (0.5 3.5)', 'POINT (2.5 0.5)']
+
+                ```
         """
         geom = self._validate_geodataframe_args(geometry, location, values, dropna)
 
@@ -1432,13 +1456,13 @@ class _Vector(_Engine["Dataset"]):
         # a masked `values=False` call must return the AOI's cell footprints, not silently the
         # whole raster.
         if mask is not None:
-            # `crop` takes a polygon by the cell centres whatever `touch` says, so the cells it
-            # merely overlaps are asked for separately (#1974).
-            touched = touch and isinstance(mask, gpd.GeoDataFrame)
+            # `touch` has its own meaning here, so it is not passed on to `crop`: that one goes
+            # by the centres either way, and `False` also leaves out the cells that stick out
+            # of the bounding box of the polygon (#1974).
             src_ds = (
-                self._ds._crop_touched(mask)
-                if touched
-                else self._ds._crop(mask=mask, touch=touch)
+                self._ds._crop_for_rows(mask, touch)
+                if isinstance(mask, gpd.GeoDataFrame)
+                else self._ds._crop(mask=mask)
             )
         else:
             src_ds = self._ds
@@ -1540,10 +1564,36 @@ class _Vector(_Engine["Dataset"]):
         # Narrow to the requested bands by position, so a band subset keeps band 0's rows but
         # only its value columns.
         df = df.iloc[:, selected]
+        if src_ds is not self._ds:
+            df = self._in_stored_types(df, selected)
         gdf = self._attach_geometry(src_ds, df, geom, location)
         if crs is not None:
             gdf = _relabel_crs(gdf, crs)
         return FeatureCollection(gdf)
+
+    def _in_stored_types(self, df: pd.DataFrame, selected: list[int]) -> pd.DataFrame:
+        """Give the columns of a masked table the type of their band.
+
+        The gaps outside the mask are `NaN` on the way, so the columns have become floating.
+
+        Args:
+            df: One column for each selected band.
+            selected: The 0-based bands.
+
+        Returns:
+            pd.DataFrame: The same values. A packed band stays in its physical units, and an
+            integer band stays floating when a gap is left in its column.
+        """
+        df = df.copy()
+        stored = self._ds.numpy_dtype
+        scales, offsets = self._ds._band_scale(), self._ds._band_offset()
+        # By position, because two bands can have one name.
+        for position, band in enumerate(selected):
+            column, kind = df.iloc[:, position], np.dtype(stored[band])
+            fits = kind.kind == "f" or (kind.kind in "iu" and column.notna().all())
+            if fits and _is_identity_packing(scales[band], offsets[band]):
+                df.isetitem(position, column.astype(kind))
+        return df
 
     def _extract_values_tiled(self, band_names: list, tile_size: int) -> pd.DataFrame:
         """Extract raster band values into a DataFrame using tiles.
@@ -1928,6 +1978,7 @@ class _Vector(_Engine["Dataset"]):
             # here even though the `Create`-based constructors refuse it.
             driver = resolve_output_driver(path, for_copy=True)
 
+        kwargs.setdefault("outputSRS", self._undeclared_crs() or None)
         options = gdal.TranslateOptions(format=driver, **kwargs)
         dst = gdal.Translate(str(path), self._ds.raster, options=options)
         # A copy-only driver (PNG, JPEG) hands back a read-only dataset;

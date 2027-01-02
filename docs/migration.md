@@ -245,6 +245,35 @@ without resampling. A rotated raster beside north-up ones used to be left out of
 and is now resampled onto their grid. Check a mosaic that was built from such a mix: it was missing data
 ([#2009](https://github.com/serapeum-org/pyramids-core/issues/2009)).
 
+**`merge_rasters` leaves no source out.** A raster that stores its southernmost row first (south-up) used to be left out
+of the mosaic, with only a GDAL warning, or to raise when it was alone. It is merged now, and the mosaic is north-up.
+`method="first"` and `method="last"` also left out a source whose bands differ from those of the others in number, data
+type, colours, scale or offset. That raises a `RuntimeError` now, which names the source and the reason. Give such
+sources the same bands first, for example with `analysis.astype`, or use a method that combines the values, such as
+`"mean"`, which needs the same number of bands only. Check a mosaic that was built from such a mix: it was missing data
+([#2151](https://github.com/serapeum-org/pyramids-core/issues/2151)).
+
+**`spatial.crop(mask, touch=False)` gives whole cells or an error.** It keeps the whole cells inside the bounding box of
+the polygon. On a south-up raster it did not cut the rows, or changed the size of the cells
+([#2157](https://github.com/serapeum-org/pyramids-core/issues/2157)). A polygon or a box that holds no whole cell came
+back with cells of zero or negative size, and raises a `ValueError` now. Pass `touch=True` for the cells whose centre
+the polygon holds, or that the box overlaps
+([#2158](https://github.com/serapeum-org/pyramids-core/issues/2158)).
+
+**A crop of data without a CRS has none either.** `spatial.crop`, and the crop of a NetCDF store and of a
+`DatasetCollection`, labelled such data EPSG:4326, whatever its coordinates were. If the code after the crop needs a
+CRS, declare it first with `spatial.set_crs`, on a raster, a whole store or one of its variables. On the `base` of a
+collection whose `values` were assigned, it does not reach the data that is cropped
+([#2156](https://github.com/serapeum-org/pyramids-core/issues/2156)).
+
+**`vector.to_geodataframe(mask=..., touch=False)` goes by the cell centres, as its docs say.** It also left out the
+cells that stick out of the bounding box of the mask, so it can give more rows now.
+
+**`vector.to_geodataframe(mask=...)` gives each cell its own place.** With the default `touch=True`, cells behind an
+empty row or column, for example between two fields, had the coordinates of other cells, and the names of the bands were
+lost. Check tables that were made with a mask of several parts, or over data with gaps. With either `touch`, a raster
+that declares no no-data value gave rows of zeros for cells outside the mask. Those rows are gone.
+
 **`io.read_array(threadsafe=...)` is renamed `thread_safe=`.** It matches the other parameter names. The old name
 still works and reads the same pixels, with a `DeprecationWarning`, until 0.100.0. Passing both raises `TypeError`
 ([#2014](https://github.com/serapeum-org/pyramids-core/pull/2014)).

@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from osgeo import gdal  # gdal_array,
-from pandas import DataFrame
+from osgeo import gdal
 
 COLOR_INTERPRETATIONS = [
     gdal.GCI_Undefined,  # 0
@@ -54,10 +53,8 @@ COLOR_NAMES = [
 # non-RGB interpretation can never silently re-enable the false-RGB bug.
 RGB_CHANNEL_INTERPS = frozenset(COLOR_NAMES[3:6])
 
-COLOR_TABLE = DataFrame(
-    columns=["id", "gdal_constant", "name"],
-    data=list(zip(range(len(COLOR_NAMES)), COLOR_INTERPRETATIONS, COLOR_NAMES)),
-)
+_NAME_TO_CONSTANT: dict[str, int] = dict(zip(COLOR_NAMES, COLOR_INTERPRETATIONS))
+_CONSTANT_TO_NAME: dict[int, str] = dict(zip(COLOR_INTERPRETATIONS, COLOR_NAMES))
 
 
 def color_name_to_gdal_constant(color_name: str) -> int:
@@ -69,15 +66,11 @@ def color_name_to_gdal_constant(color_name: str) -> int:
     Returns:
         int: GDAL constant corresponding to the color name.
     """
-    if color_name not in COLOR_NAMES:
+    if color_name not in _NAME_TO_CONSTANT:
         raise ValueError(
             f"{color_name} is not a valid color name, possible names are: {COLOR_NAMES}"
         )
-
-    gdal_constant = int(
-        COLOR_TABLE.loc[COLOR_TABLE["name"] == color_name, "gdal_constant"].values[0]
-    )
-    return gdal_constant
+    return _NAME_TO_CONSTANT[color_name]
 
 
 def gdal_constant_to_color_name(gdal_constant: int) -> str:
@@ -89,11 +82,8 @@ def gdal_constant_to_color_name(gdal_constant: int) -> str:
     Returns:
         str: Color name corresponding to the GDAL constant.
     """
-    if gdal_constant not in COLOR_INTERPRETATIONS:
+    if gdal_constant not in _CONSTANT_TO_NAME:
         raise ValueError(
             f"{gdal_constant} is not a valid gdal constant, possible constants are: {COLOR_INTERPRETATIONS}"
         )
-    color_name = COLOR_TABLE.loc[
-        COLOR_TABLE["gdal_constant"] == gdal_constant, "name"
-    ].values[0]
-    return str(color_name)
+    return _CONSTANT_TO_NAME[gdal_constant]
