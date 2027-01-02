@@ -99,3 +99,10 @@ class TestFinalizeZarrMetadata:
             OptionalPackageDoesNotExist, match="pip install pyramids-lazy"
         ):
             _geobox_zarr.finalize_zarr_metadata("the store", **self._GEOBOX)
+
+
+def test_rows_that_are_not_equally_far_apart_end_where_they_end():
+    """The first step put the last of these rows at 17 degrees (#2172)."""
+    group = {"x": np.array([0.0, 10.0]), "y": np.array([50.0, 39.0, 29.0, 20.0])}
+    expected = (-5.0, 10.0, 0.0, 55.0, 0.0, -10.0)
+    assert _geobox_zarr._transform_from_xy(group) == expected

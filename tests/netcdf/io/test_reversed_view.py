@@ -15,6 +15,7 @@ from osgeo import gdal
 from shapely.geometry import Point
 
 from pyramids.dataset import Window
+from pyramids.feature import FeatureCollection
 from pyramids.netcdf import NetCDF
 
 pytestmark = pytest.mark.core
@@ -366,3 +367,85 @@ def test_the_view_serves_when_the_array_does_not(tmp_path, monkeypatch, why):
     part = variable._part_reader(0)(0, 0, COLUMNS, ROWS)
     np.testing.assert_array_equal(part, expected[0])
     np.testing.assert_array_equal(variable.read_array(), expected)
+
+
+@pytest.fixture(scope="module", params=REVERSED, ids="-".join)
+def large_file(request, tmp_path_factory) -> Path:
+    """`v` on 2 by 180 by 360 cells of one degree, in chunks of a quarter of a map.
+
+    GDAL cannot read some parts of a reversed view of it. A smaller one has no such parts.
+    """
+    path = tmp_path_factory.mktemp("large") / "large.nc"
+    store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+    root = store.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    axes = {"lat": 89.5 - np.arange(180.0), "lon": -179.5 + np.arange(360.0)}
+    values = np.arange(2.0 * 180 * 360).reshape(2, 180, 360)
+    dims = [root.CreateDimension("t", None, None, 2)]
+    for axis, (name, labels) in enumerate(axes.items(), start=1):
+        if name in request.param:
+            labels, values = labels[::-1], np.flip(values, axis)
+        dims.append(root.CreateDimension(name, None, None, labels.size))
+        array = root.CreateMDArray(name, dims[-1:], number)
+        array.SetUnit("degrees_north" if name == "lat" else "degrees_east")
+        array.Write(labels.copy())
+    root.CreateMDArray("v", dims, number, ["BLOCKSIZE=1,90,180"]).Write(values.copy())
+    return path
+
+
+@pytest.mark.parametrize("declared", [None, 4258], ids=["axes", "set_crs"])
+@pytest.mark.parametrize("mask", ["a box", "a polygon in metres"])
+def test_a_crop_of_most_of_a_chunked_variable(large_file, declared, mask):
+    """It is read into memory first, also when a CRS was set on it."""
+    variable = NetCDF.read_file(large_file).get_variable("v")
+    if declared is not None:
+        variable.spatial.set_crs(epsg=declared)
+    box = (-170.0, -80.0, 170.0, 80.0)
+    if mask == "a box":
+        cropped = variable.crop(bbox=box, epsg=variable.epsg, touch=False)
+    else:
+        area = FeatureCollection.from_bbox(box, epsg=variable.epsg)
+        cropped = variable.crop(mask=area.to_crs(3857), touch=False)
+    cells = np.arange(2.0 * 180 * 360).reshape(2, 180, 360)[:, 10:170, 10:350]
+    np.testing.assert_array_equal(cropped.read_array(), cells)
+
+
+@pytest.fixture(params=["t, lat, lon", "lat, lon, t"])
+def stored(request, tmp_path) -> Path:
+    """A file of 2 by 20 by 24 cells from the north, with its steps first or last."""
+    store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(
+        str(tmp_path / "stored.nc")
+    )
+    root = store.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    axes = {"lat": 19.5 - 0.5 * np.arange(20), "lon": 30.0 + 0.5 * np.arange(24)}
+    dims = {"t": root.CreateDimension("t", None, None, 2)}
+    for name, labels in axes.items():
+        dims[name] = root.CreateDimension(name, None, None, labels.size)
+        array = root.CreateMDArray(name, [dims[name]], number)
+        array.SetUnit("degrees_north" if name == "lat" else "degrees_east")
+        array.Write(labels)
+    names = request.param.split(", ")
+    values = np.arange(960.0).reshape(2, 20, 24)
+    values = values.transpose(["t, lat, lon".split(", ").index(one) for one in names])
+    array = root.CreateMDArray("v", [dims[one] for one in names], number)
+    array.Write(values.copy())
+    return tmp_path / "stored.nc"
+
+
+@pytest.mark.parametrize("epsg", [4326, 3857])
+def test_what_a_crop_reads_into_memory(stored, epsg):
+    """All of a variable for most of its cells, and only a part of it for a few of them.
+
+    A view of a file that stores its steps last is read up to 50 times slower than the copy.
+    """
+    values = np.arange(960.0).reshape(2, 20, 24)
+    for box, rows, columns, whole in (
+        ((30.1, 11.1, 40.9, 18.9), slice(2, 17), slice(1, 22), True),
+        ((31.6, 14.6, 33.4, 16.4), slice(7, 10), slice(4, 7), False),
+    ):
+        variable = NetCDF.read_file(stored).get_variable("v")
+        area = FeatureCollection.from_bbox(box, epsg=4326).to_crs(epsg)
+        cropped = variable.crop(mask=area, touch=False)
+        np.testing.assert_array_equal(cropped.read_array(), values[:, rows, columns])
+        assert variable._md_view_materialized is whole

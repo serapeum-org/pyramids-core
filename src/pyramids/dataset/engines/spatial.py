@@ -203,11 +203,16 @@ class _Spatial(_Engine["Dataset"]):
 
         Assign the CRS of the raster in place, from either a WKT string (`crs`) or an EPSG
         code (`epsg`). Exactly one of the two must be supplied. On a NetCDF container every
-        gridded variable gets it, and so does all that is made from the container.
+        gridded variable gets it, and so does all that is made from the container. On one
+        variable, all that is made from the variable gets it. The container and its other
+        variables keep theirs.
+
+        The cells do not change. Use `to_crs` to move them to another CRS. They are not read
+        either, but for a NetCDF variable that uses a dimension twice, as `(time, level, level)`.
 
         Args:
             crs (str | None):
-                Optional if epsg is specified. WKT string. i.e.
+                Optional if epsg is specified. An empty string takes the CRS away. WKT string. i.e.
                     ```
                     'GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84", 6378137,298.257223563,AUTHORITY["EPSG","7030"],
                     AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",
@@ -224,6 +229,49 @@ class _Spatial(_Engine["Dataset"]):
             ReadOnlyError: If the dataset is opened read-only.
             TypeError: If the dataset is backed by an ASCII driver, which cannot store a CRS.
             ValueError: If neither `crs` nor `epsg` is provided.
+
+        Examples:
+            - Say which CRS a raster without one is in:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.dataset import Dataset, GeoReference
+                >>> grid = GeoReference(geo=(5e5, 1e3, 0.0, 4e6, 0.0, -1e3), epsg=None)
+                >>> raster = Dataset.from_array(np.zeros((2, 2)), geo_ref=grid)
+                >>> print(raster.epsg)
+                None
+                >>> raster.spatial.set_crs(epsg=32636)
+                >>> raster.epsg
+                32636
+
+                ```
+            - Do the same for a variable of a NetCDF container, and go on with it:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.netcdf import GeoReference, NetCDF
+                >>> grid = GeoReference(geo=(5e5, 1e3, 0.0, 4e6, 0.0, -1e3), epsg=None)
+                >>> store = NetCDF.from_array(np.zeros((2, 2)), geo_ref=grid, variable_name="t")
+                >>> t = store.get_variable("t")
+                >>> t.spatial.set_crs(epsg=32636)
+                >>> (t + 1).epsg
+                32636
+                >>> print(store.get_variable("t").epsg)
+                None
+
+                ```
+            - Take the CRS away:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.dataset import Dataset, GeoReference
+                >>> grid = GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326)
+                >>> raster = Dataset.from_array(np.zeros((2, 2)), geo_ref=grid)
+                >>> raster.spatial.set_crs(crs="")
+                >>> print(raster.epsg)
+                None
+
+                ```
+
+        See Also:
+            to_crs: Reproject the cells to another CRS.
         """
         # ASCII cannot store a CRS in any mode, so that TypeError takes precedence
         # over the read-only guard below.
@@ -241,7 +289,7 @@ class _Spatial(_Engine["Dataset"]):
         # first change the projection of the gdal dataset object
         # second change the epsg attribute of the Dataset object
         if crs is not None:
-            self._ds.raster.SetProjection(crs)
+            self._ds._write_projection(crs)
             # An empty crs string means "no CRS", which propagates as None
             # rather than being tagged WGS 84 (ARC-26).
             self._ds._epsg = epsg_of_crs(crs)
@@ -250,7 +298,7 @@ class _Spatial(_Engine["Dataset"]):
             # rejects both being None); cast narrows it for the type checker without
             # a redundant always-true runtime condition.
             sr = sr_from_epsg(cast(int, epsg))
-            self._ds.raster.SetProjection(sr.ExportToWkt())
+            self._ds._write_projection(sr.ExportToWkt())
             self._ds._epsg = epsg
         # The variables of a container have a CRS of their own.
         self._ds._spread_crs()

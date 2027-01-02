@@ -47,6 +47,7 @@ from pyramids.base._dtypes import (
 )
 from pyramids.base._engine_path import resolve_operation
 from pyramids.base._file_manager import discard_path_handles
+from pyramids.base._grid import cell_step
 from pyramids.base._packing import (
     _is_identity_packing,
     apply_unpack,
@@ -104,9 +105,12 @@ from pyramids.netcdf._axis import (
     band_axis_attributes,
     coordinate_attributes,
     detect_axis_indices,
+    evenly_spaced,
+    labels_of_kept_cells,
     map_axes,
     names_a_map_axis,
     restore_coordinate_attributes,
+    same_cells,
 )
 from pyramids.netcdf._lazy import mask_no_data
 from pyramids.netcdf._mdim import (
@@ -3091,6 +3095,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # `_update_inplace` or `_replace_raster`, so it neither keeps the source file open nor keeps
         # a replaced copy of the values alive; `_materialize_md_view` moves it to its MEM copy.
         self._store_raster: gdal.Dataset | None = None
+        # The view that `_raster` reads through when it is a VRT over one.
+        self._view_source: gdal.Dataset | None = None
+        # True once a CRS was written on this variable, an empty one included. What its file says
+        # of the CRS no longer counts then.
+        self._crs_was_set: bool = False
         # True once a geostationary scan-angle geotransform has been rescaled to
         # metres on this cube; tells the `geotransform` property to trust the
         # stored geotransform instead of re-deriving radian spacing from x/y.
@@ -3312,6 +3321,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             "_band_axes": self._band_axes,
             "_band_dim_time_attrs": self._band_dim_time_attrs,
             "_stamped_geotransform": self._stamped_geotransform,
+            "_crs_was_set": self._crs_was_set,
+            # A VRT over a view reads through it.
+            "_view_source": self._view_source if src is self._raster else None,
             "_variable_attrs": self._variable_attrs,
             "_axis_names": self._axis_names,
             "_scale": self._scale,
@@ -3604,8 +3616,12 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             spare = "xc" if axis == "X" else "yc"
             if spare in {one.GetName() for one in group.GetDimensions() or []}:
                 names = (*names, spare)
-        if bands:
+        if bands and group is not None:
             names = self._coordinate_candidates(axis)
+            # Nor does an axis place the store that only a table lies on, such as `lat_bnds`.
+            on_a_grid = NetCDFBase._dimensions_of_grids(group)
+            every = {one.GetName() for one in group.GetDimensions() or []}
+            bands |= every - on_a_grid if on_a_grid else set()
         return [name for name in names if name not in bands]
 
     @property
@@ -3684,7 +3700,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # both axes would stretch the latitude axis. Y is reported north-up: the top edge is the
             # northernmost latitude plus half a cell, and pixel height is negative.
             if len(lat) >= 2:
-                y_cell = abs(float(lat[1] - lat[0]))
+                y_cell = abs(cell_step(lat))
                 y_top = max(float(lat[0]), float(lat[-1])) + y_cell / 2
             else:
                 y_cell = self.cell_size
@@ -3695,7 +3711,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # `self.cell_size` tracks GDAL's index-space geotransform (pixel width 1.0) for a
             # multidim-opened container, which silently mis-georeferenced the X axis (#1014).
             if len(lon) >= 2:
-                x_cell = abs(float(lon[1] - lon[0]))
+                x_cell = abs(cell_step(lon))
                 x_west = min(float(lon[0]), float(lon[-1])) - x_cell / 2
             else:
                 # A single longitude gives no spacing to measure, so fall back to
@@ -4080,16 +4096,20 @@ class NetCDFBase(CFHistoryMixin, Dataset):
 
     @staticmethod
     def _dimension_unit(dimension) -> str:
-        """Unit of a dimension's indexing variable, or ``""``.
+        """Unit of a dimension's indexing variable, or `""`.
+
+        A store that is made in memory has it as an attribute, and one that is read from a file in
+        the slot that GDAL has for it.
 
         Args:
             dimension: A GDAL multidim dimension.
 
         Returns:
-            str: The unit, or ``""`` when the dimension indexes nothing.
+            str: The unit, or `""` when the dimension indexes nothing.
         """
         indexing = dimension.GetIndexingVariable()
-        return (indexing.GetUnit() if indexing is not None else "") or ""
+        said = {} if indexing is None else read_cf_attributes(indexing)
+        return str(said.get("units") or "")
 
     def _cf_geographic_crs(self) -> str:
         """WGS 84 WKT when CF metadata says this is a lat/lon grid, else ``""``.
@@ -4123,7 +4143,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         return result
 
     def _container_crs(self) -> str:
-        """CRS of a multi-variable container, borrowed from its first variable.
+        """CRS of a multi-variable container, borrowed from its first gridded variable.
 
         The root GDAL dataset of a NetCDFBase carries no projection of its own — the
         georeference lives on each variable — so ``GetProjection()`` returns
@@ -4133,7 +4153,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         for CF geographic grids and wrong for everything else (ARC-26).
 
         Resolve it honestly instead: a container's variables share one grid, so
-        the first variable that reports a CRS defines the container's CRS.
+        the first variable that reports a CRS defines the container's CRS. Those that lie on both
+        axes of the map are asked first: a table along the latitude of a source, such as
+        `lat_bnds`, is in degrees also where an operation has put the grid in metres.
         Variables with no raster plane are stepped over rather than consulted --
         a :class:`~pyramids.netcdf.LabeledArray` has no ``crs`` to borrow -- and
         they are recognised from their declaration (`_declares_raster_plane`), so
@@ -4148,7 +4170,13 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         if cached is None:
             crs = ""
             try:
-                for name in self.variable_names:
+                group, names = self._working_group(), self.variable_names
+                gridded = (
+                    name
+                    for name in names
+                    if group is not None and self._variable_is_spatial(group, name)
+                )
+                for name in itertools.chain(gridded, names):
                     if not self._declares_raster_plane(name):
                         # A non-raster variable has no CRS to borrow. Skipped on
                         # its declaration, not by reading it: `get_variable`
@@ -4192,6 +4220,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         if cached is not None:
             return cached
         crs = super()._get_crs()
+        if not crs and getattr(self, "_crs_was_set", False):
+            # It was taken away, so what the file says of it no longer counts.
+            return ""
         if not crs and not getattr(self, "_is_subset", True):
             crs = self._container_crs()
         if not crs:
@@ -4281,6 +4312,46 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """
         if self._is_root_container:
             _variables._write_no_data_of_variables(self, value)
+
+    def _write_projection(self, wkt: str) -> None:
+        """Write a CRS on the raster, and put a VRT over a view first.
+
+        GDAL shows the array of a variable as a raster, and ignores a CRS that is written on that
+        view (#2176). A VRT over it takes one, and reads no cell.
+
+        Args:
+            wkt: The CRS as WKT, or an empty text to take it away.
+        """
+        if self._is_subset:
+            self._crs_was_set = True
+            if self._raster.GetDriver() is None:
+                if self._md_repeated_dim is not None or not self._put_in_vrt():
+                    self._materialize_md_view()
+        self._raster.SetProjection(wkt)
+
+    def _put_in_vrt(self) -> bool:
+        """Put a VRT over the view behind this variable.
+
+        Returns:
+            bool: `False` when GDAL could not build it, and the view is left in place.
+        """
+        # Building the VRT issues a partial-window read of the AsClassicDataset MDArray view, which
+        # GDAL >= 3.13 rejects with a spurious `arrayStartIdx[...] >= <dim>` CE_Failure (the same
+        # view limitation `_materialize_md_view` works around). The VRT is still produced and
+        # right, so silence that one known-harmless error rather than forcing an eager full read
+        # here; a genuine failure still yields `vrt is None`. See issue #628.
+        view = self._raster
+        with gdal.quiet_errors():
+            vrt = gdal.Translate("", view, format="VRT")
+        if vrt is not None:
+            vrt.SetGeoTransform(list(self._geotransform))
+            # The VRT reads through the MDArray view, so keep that view alive.
+            self._view_source = view
+            # It shows the same cells, so a variable that read as its store still does.
+            if self._store_raster is view:
+                self._store_raster = vrt
+            self._raster = vrt
+        return vrt is not None
 
     def _spread_crs(self) -> None:
         """Write the CRS that was just set on this container on each of its gridded variables.
@@ -7457,8 +7528,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         bounds array is visible and correctable, a silently missing variable is
         neither -- and the result now also carries in the source coordinate
         axes those bounds are indexed by
-        (:meth:`_carry_aux_dimension_coordinates`), so a carried `lat_bnds`
-        lands beside the `lat` it describes instead of on a bare dimension.
+        (:meth:`_carry_map_axes`, :meth:`_carry_aux_dimension_coordinates`), so
+        a carried `lat_bnds` lands beside the latitudes it describes instead of
+        on a bare dimension.
         Both halves of that trade are pinned by
         `tests/netcdf/structure/test_variable_names_invariance.py`.
 
@@ -7588,7 +7660,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # container -- and `_compute_geotransform` prefers a lon/lat pair over
         # the stored transform, so the container then reported a geotransform
         # and a bbox in degrees while declaring metres. The result derives its
-        # own spatial axes; only the non-spatial ones are the source's to give.
+        # own spatial axes. The source's go in under another name, by `_carry_map_axes`.
         return None if leaf.lower() in AXIS_NAMES else name
 
     def _carry_aux_dimension_coordinates(
@@ -7606,17 +7678,15 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         arm and as a data variable on the other -- leaving `variable_names`
         different between two spellings of one call (round-4 M4).
 
-        Spatial axes are deliberately *not* carried, which is the one place
-        this stops short of what the streaming writer does. A `lat`/`lon` pair
+        Spatial axes are deliberately *not* carried here. A `lat`/`lon` pair
         describes the grid it was written for, and every operation that reaches
-        here has changed that grid; carrying them made a reprojected container
-        report the source CRS's geotransform and bbox, because
-        :meth:`_compute_geotransform` reads a lon/lat pair in preference to the
-        stored transform. A `lat_bnds` whose `lat` is therefore missing is the
-        lesser of the two: stale metadata beside the array, against silently
-        wrong georeferencing on the container itself. The arms-agree test did
-        not catch it because it compares `get_variable(...).geotransform`, not
-        the container's.
+        here has changed that grid; carrying them under those names made a
+        reprojected container report the source CRS's geotransform and bbox,
+        because :meth:`_compute_geotransform` reads a lon/lat pair in preference
+        to the stored transform. :meth:`_carry_map_axes` carries them under
+        names that say nothing of the grid. The arms-agree test did not catch it
+        because it compares `get_variable(...).geotransform`, not the
+        container's.
 
         Args:
             result: The container the fan-out built, mutated in place.
@@ -7644,8 +7714,70 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         if names:
             self._carry_aux_variables(result, names, operation)
 
+    def _map_axes_of_auxiliaries(
+        self, aux_vars: list[str], taken: Iterable[str]
+    ) -> dict[str, tuple[gdal.Dimension, str]]:
+        """The rows and columns of this store that auxiliaries lie on, and a free name for each.
+
+        A result on another grid makes its own `y` and `x`. What lies along the latitude here, such
+        as `lat_bnds`, still describes these rows, so it gets an axis of its own, `lat_128`, with
+        these labels. Without them nothing says which way the rows run, and the table was read
+        upside down when the file stores them from the north (#2170).
+
+        Args:
+            aux_vars: The auxiliary variables that are carried.
+            taken: The names that the result has.
+
+        Returns:
+            dict[str, tuple[gdal.Dimension, str]]: By the full name of the axis here. An axis
+            without labels is left out, for it has nothing to say.
+        """
+        group = self._working_group()
+        names = dict.fromkeys(taken)
+        found: dict[str, tuple[gdal.Dimension, str]] = {}
+        arrays = [open_mdarray(group, name) for name in aux_vars]
+        axes = [
+            axis for one in arrays if one is not None for axis in one.GetDimensions()
+        ]
+        for axis in axes:
+            name = axis.GetName()
+            if (
+                axis.GetFullName() not in found
+                and name.lower() in AXIS_NAMES
+                and NetCDFBase._has_labels(axis)
+            ):
+                free = NetCDFBase._unused_dimension_name(names, name, axis.GetSize())
+                names[free] = None
+                found[axis.GetFullName()] = (axis, free)
+        return found
+
+    def _carry_map_axes(
+        self, result: NetCDFBase, aux_vars: list[str]
+    ) -> dict[str, str]:
+        """Copy the rows and columns that auxiliaries lie on into a result on another grid.
+
+        Args:
+            result: The store that an operation made, which is changed.
+            aux_vars: The auxiliary variables that it will get.
+
+        Returns:
+            dict[str, str]: `{full name here: name in the result}`, as
+            :meth:`_resolve_dst_dimensions` takes it.
+        """
+        group = cast(gdal.Group, result._working_group())
+        taken = {one.GetName() for one in group.GetDimensions() or []}
+        taken.update(group.GetMDArrayNames() or [])
+        axes = self._map_axes_of_auxiliaries(aux_vars, taken)
+        for axis, name in axes.values():
+            NetCDFBase._copied_axis(group, axis, axis.GetIndexingVariable(), name)
+        return {full: name for full, (_, name) in axes.items()}
+
     def _carry_aux_variables(
-        self, result: NetCDFBase, aux_vars: list[str], operation: str
+        self,
+        result: NetCDFBase,
+        aux_vars: list[str],
+        operation: str,
+        follow: Mapping[str, str] | None = None,
     ) -> None:
         """Copy non-spatial auxiliary variables into `result` unchanged.
 
@@ -7665,6 +7797,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             result: The container built from the spatial variables.
             aux_vars: Names of the non-spatial variables to carry through.
             operation: Operation name, for the warning message.
+            follow: Where a dimension of this store went, `{full name here: name in the result}`,
+                if it is not where the gridded variables have it.
 
         Returns:
             None: `result` is mutated in place — each carried variable is
@@ -7683,7 +7817,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 ```
         """
         dropped: list[tuple[str, Exception]] = []
-        follow = self._dimensions_followed(result) if aux_vars else {}
+        if aux_vars:
+            follow = {**self._dimensions_followed(result), **(follow or {})}
         for var_name in aux_vars:
             try:
                 # `result` is the private container the fan-out built; nothing else
@@ -7823,6 +7958,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         x_coord = np.asarray(template.x)
         if y_coord.ndim != 1 or x_coord.ndim != 1:
             return None  # curvilinear (2-D) coords aren't slab-streamable here
+        y_coord, x_coord = spatial_var_objs[spatial_vars[0]]._labels_of_kept_cells(
+            y_coord, x_coord
+        )
 
         # Every variable is written against the template's shared y/x grid. A container whose
         # variables transform onto *different* grids (mixed native cell size / extent, or a
@@ -7856,9 +7994,18 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 name, spatial_var_objs[name], results[name], rg, dims, coords, var_specs
             )
         aux_data: dict[str, np.ndarray] = {}
+        own = self._map_axes_of_auxiliaries(aux_vars, {*dims, *spatial_vars, *aux_vars})
+        for axis, name in own.values():
+            labels = axis.GetIndexingVariable()
+            dims[name] = axis.GetSize()
+            coords[name] = (
+                self._md_array_to_numpy(labels.GetUnscaled()),
+                NetCDFBase._attrs_with_unit(labels),
+            )
+        names_of_own = {full: name for full, (_, name) in own.items()}
         for name in aux_vars:
             self._add_aux_var_spec(
-                name, rg, dims, coords, var_specs, aux_data, aux_vars
+                name, rg, dims, coords, var_specs, aux_data, aux_vars, names_of_own
             )
 
         root_attrs = self._stream_root_attrs(template)
@@ -8065,7 +8212,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         var_specs[name] = ((bd, "y", "x"), np.dtype(res.numpy_dtype[0]), attrs)
 
     def _add_aux_var_spec(
-        self, name, rg, dims, coords, var_specs, aux_data, aux_vars=()
+        self, name, rg, dims, coords, var_specs, aux_data, aux_vars=(), own=None
     ) -> None:
         """Add one carried-through auxiliary variable's dims/coords/spec and cache its whole array.
 
@@ -8074,14 +8221,15 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         :meth:`_aux_dimension_coordinate_names`, so the two spellings of one
         call produce the same set of arrays. Three cases are skipped, and a
         netCDF dimension with no coordinate variable is what the skip leaves
-        behind, which is all a carried `lat_bnds` needs:
+        behind:
 
         * a **spatial** axis, which describes the grid the source had rather
           than the one being written. A streamed `to_crs(3857)` used to write
           the source's `lat`/`lon` beside the result's own `x`/`y`, and
           :meth:`_compute_geotransform` reads a lon/lat pair in preference to
           the stored transform, so reopening that file reported a geotransform
-          and a bbox in degrees while the CRS said metres.
+          and a bbox in degrees while the CRS said metres. Such an axis is in
+          `own` instead, under another name, when it has labels.
         * a dimension with **no indexing variable**, which used to get
           ``np.arange(size)``. That invents an axis the source does not have
           and the eager arm does not write: a streamed `to_crs` of the CF
@@ -8103,6 +8251,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             aux_vars: Every auxiliary this fan-out is carrying, so an indexing
                 variable that is one of them is not also written as a
                 coordinate. Defaults to empty.
+            own: What the rows and columns of the source are called in the file,
+                by their full names. They are in `dims` and `coords` already.
 
         Returns:
             None: ``dims`` / ``coords`` / ``var_specs`` / ``aux_data`` are
@@ -8112,9 +8262,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         src_md = open_mdarray(rg, name)
         if src_md is None:
             return
-        aux_dim_names = tuple(d.GetName() for d in src_md.GetDimensions() or [])
-        for d in src_md.GetDimensions() or []:
-            dn = d.GetName()
+        own = own or {}
+        aux_dim_names = tuple(
+            own.get(d.GetFullName(), d.GetName()) for d in src_md.GetDimensions() or []
+        )
+        for d, dn in zip(src_md.GetDimensions() or [], aux_dim_names):
             if dn not in dims:
                 iv = d.GetIndexingVariable()
                 dims[dn] = int(d.GetSize())
@@ -8406,9 +8558,14 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         scaled by the source factor (#1858). It goes through `_on_the_values`.
         """
         result = None
+        labels: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         for var_name in spatial_vars:
             var = self._require_raster_variable(var_name)
             var_result = resolve_operation(var, operation)(**op_kwargs)
+            grid = GeoTransform(*var_result.geotransform)
+            labels[var_name] = var._labels_of_kept_cells(
+                grid.y_axis(var_result.rows), grid.x_axis(var_result.columns)
+            )
             # to_crs returns a VRT — materialize before the source goes
             # out of scope. read_array also squeezes singleton-band 3-D
             # variables to 2-D, so re-expand when the variable carried a
@@ -8524,7 +8681,14 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 # before as well: GDAL ignores a second write to an attribute in memory.
                 NetCDFBase._carry_variable_attrs(result, var_name, var)
 
-        self._carry_aux_variables(cast("NetCDFBase", result), aux_vars, operation)
+        for var_name, (rows, columns) in labels.items():
+            cast("NetCDFBase", result)._label_grid(var_name, rows, columns)
+        self._carry_aux_variables(
+            cast("NetCDFBase", result),
+            aux_vars,
+            operation,
+            follow=self._carry_map_axes(cast("NetCDFBase", result), aux_vars),
+        )
         self._carry_aux_dimension_coordinates(
             cast("NetCDFBase", result), aux_vars, operation
         )
@@ -9579,6 +9743,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                     source._parent_nc._working_group(), spatial_names
                 )
                 add_coordinate_attributes(result._working_group(), kept)
+                grid = GeoTransform(*geo)
+                labels = source._labels_of_kept_cells(
+                    grid.y_axis(source.rows), grid.x_axis(source.columns)
+                )
+                result._label_grid(var_name, *labels)
             # Here, where every rebuild along a dimension starts, so an operation that records
             # nothing keeps the steps before it. One that records takes them afresh.
             result._inherit_cf_history(self)
@@ -9608,6 +9777,51 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             result.variables.set(var_name, ds, copy=False, dim_attrs=dim_attrs)
         return result
 
+    def _labels_of_kept_cells(
+        self, rows: np.ndarray, columns: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """The labels that the store of this variable has for the rows and columns of a result.
+
+        Args:
+            rows: The coordinates of the rows, as the geotransform of the result gives them.
+            columns: Those of its columns.
+
+        Returns:
+            tuple[np.ndarray, np.ndarray]: Those of the rows and of the columns. An axis whose
+            cells are not ones of this variable is as it was given.
+        """
+        names, _ = NetCDFBase._carried_axis_metadata(self)
+        group = None if self._parent_nc is None else self._parent_nc._working_group()
+        array = open_mdarray(group, self._source_var_name or "") if group else None
+        if names is not None and array is not None:
+            axes = {one.GetName(): one for one in array.GetDimensions()}
+            rows, columns = (
+                labels_of_kept_cells(axes[name], placed) if name in axes else placed
+                for name, placed in zip(names, (rows, columns))
+            )
+        return rows, columns
+
+    def _label_grid(self, name: str, rows: np.ndarray, columns: np.ndarray) -> None:
+        """Write labels on the rows and the columns of a variable of this store in memory.
+
+        An axis that neither its name nor its attributes make one of a map keeps its own. A second
+        grid in the store has one, such as `y_128`. Nothing finds its labels to place the variable,
+        and GDAL places it only when they are equally far apart.
+
+        Args:
+            name: The variable. Its last two dimensions are its rows and its columns.
+            rows: The labels of the rows.
+            columns: Those of the columns.
+        """
+        group = self._working_group()
+        array = cast("gdal.MDArray", open_mdarray(group, name))
+        for axis, labels in zip(array.GetDimensions()[-2:], (rows, columns)):
+            named, written = axis.GetName(), axis.GetIndexingVariable()
+            of_a_map = named.lower() in AXIS_NAMES or self._axis_role(group, named)
+            if of_a_map and not np.array_equal(written.ReadAsArray(), labels):
+                written.Write(labels)
+        self._invalidate_caches()
+
     def _describe_variables(self, said: Mapping[str, tuple[Any, dict]]) -> None:
         """Write the attributes of the variables that an operation has made in this store.
 
@@ -9617,7 +9831,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         Args:
             said: `{variable: (the variable it is made from, the attributes that still hold)}`.
         """
-        group = cast("gdal.Group", self._working_group())
+        group = cast(gdal.Group, self._working_group())
         for name, (source, attrs) in said.items():
             array = cast("gdal.MDArray", open_mdarray(group, name))
             now = [dimension.GetName() for dimension in array.GetDimensions()]
@@ -9841,7 +10055,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         if self._raster is getattr(self, "_store_raster", None):
             self._store_raster = mem
         self._raster = mem
-        # The MEM copy owns its data; drop the SWIG views that backed the AsClassicDataset.
+        # The MEM copy owns its data; drop the SWIG views that backed the AsClassicDataset, which
+        # keep the file open.
+        self._view_source = None
         self._gdal_md_arr_ref = None
         self._gdal_rg_ref = None
         self._stored_array = None
@@ -9942,6 +10158,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             wrapper_srs = self._raster.GetSpatialRef()
             if wrapper_srs is not None:
                 result.SetSpatialRef(wrapper_srs)
+            elif self._crs_was_set:
+                result.SetProjection("")
             self._reconcile_band_no_data(result)
         return result
 
@@ -13019,22 +13237,12 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         Returns:
             bool: `False` when GDAL could not build the VRT, and the view is left in place.
         """
-        # Building the VRT issues a partial-window read of the AsClassicDataset MDArray view, which
-        # GDAL >= 3.13 rejects with a spurious `arrayStartIdx[...] >= <dim>` CE_Failure (the same
-        # view limitation `_materialize_md_view` works around). The VRT is still produced and
-        # correctly georeferenced, so silence that one known-harmless error rather than forcing an
-        # eager full read here; a genuine failure still yields `vrt is None` and skips the
-        # correction. See issue #628.
-        with gdal.quiet_errors():
-            vrt = gdal.Translate("", cube._raster, format="VRT")
-        if vrt is not None:
-            vrt.SetGeoTransform(list(real_gt))
+        made = cube._put_in_vrt()
+        if made:
+            cube._raster.SetGeoTransform(list(real_gt))
             if cube.epsg:
-                vrt.SetProjection(sr_from_epsg(int(cube.epsg)).ExportToWkt())
-            # The VRT reads through the MDArray view, so keep that view alive.
-            cube._view_source = cube._raster
-            cube._raster = vrt
-        return vrt is not None
+                cube._raster.SetProjection(sr_from_epsg(int(cube.epsg)).ExportToWkt())
+        return made
 
     def _first_coordinate(self, candidates: tuple[str, ...]) -> tuple[Any, str | None]:
         """The first readable coordinate variable among `candidates`, with the name it was found under.
@@ -13234,6 +13442,23 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             and names_ok
         )
 
+    def _axes_beside(self, cube: NetCDFBase) -> set[str]:
+        """The dimensions of this store that are neither the rows nor the columns of a variable.
+
+        Args:
+            cube: The variable.
+
+        Returns:
+            set[str]: Their names. Only those of its band dimensions when its rows and columns are
+            not known.
+        """
+        own = self._raster_dimension_names(cube)
+        others = set(cube._band_dim_names)
+        if own:
+            group = cast(gdal.Group, self._working_group())
+            others.update(one.GetName() for one in group.GetDimensions() or [])
+        return others - own
+
     def _raster_dimension_names(self, cube: NetCDFBase) -> set[str]:
         """The dimensions that the rows and the columns of a variable of this store run along.
 
@@ -13266,9 +13491,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         over those 2-D coordinates (:meth:`_curvilinear_bbox_geotransform`, #1039). Otherwise ``None``.
         """
         result = None
-        # The coordinate of a band dimension does not place the raster, whatever its name. One
+        # The coordinate of another dimension does not place the raster, whatever its name. One
         # that the rows or the columns run along too does, as in a variable on `(lat, lat, lon)`.
-        bands = set(cube._band_dim_names) - self._raster_dimension_names(cube)
+        bands = self._axes_beside(cube)
         x_names, y_names = (
             tuple(
                 name for name in self._coordinate_candidates(axis) if name not in bands
@@ -13285,8 +13510,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # coordinates -- untrue when the flip came from the geotransform-sign fallback (an
             # unreadable, constant or non-finite coordinate), leaving the affine describing a
             # mirror of the array it georeferences.
-            x_cell = abs(float(lon[1] - lon[0]))
-            y_cell = abs(float(lat[1] - lat[0]))
+            x_cell = abs(cell_step(lon))
+            y_cell = abs(cell_step(lat))
             west_centre = float(lon[-1] if cube._md_x_flipped else lon[0])
             north_centre = float(lat[-1] if cube._md_y_flipped else lat[0])
             real_gt = (
@@ -16104,16 +16329,38 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             dim_type: `gdal.DIM_TYPE_HORIZONTAL_X` or `..._Y`.
 
         Returns:
-            gdal.Dimension | None: The matching dimension.
+            gdal.Dimension | None: The matching dimension. Of two, the one that a grid lies on:
+            what lies along the latitude of a source, such as `lat_bnds`, brings that axis into a
+            result.
         """
-        found = None
-        for existing in rg.GetDimensions() or []:
-            if existing.GetType() != dim_type:
-                continue
-            if NetCDFBase._holds_the_same_grid_axis(existing, values):
-                found = existing
-                break
-        return found
+        found = [
+            existing
+            for existing in rg.GetDimensions() or []
+            if existing.GetType() == dim_type
+            and NetCDFBase._holds_the_same_grid_axis(existing, values)
+        ]
+        if len(found) > 1:
+            on_a_grid = NetCDFBase._dimensions_of_grids(rg)
+            found.sort(key=lambda one: one.GetName() not in on_a_grid)
+        return found[0] if found else None
+
+    @staticmethod
+    def _dimensions_of_grids(rg: gdal.Group) -> set[str]:
+        """The dimensions of the arrays that lie on both axes of the map.
+
+        Args:
+            rg: The group.
+
+        Returns:
+            set[str]: Their names.
+        """
+        both = {gdal.DIM_TYPE_HORIZONTAL_X, gdal.DIM_TYPE_HORIZONTAL_Y}
+        names: set[str] = set()
+        for name in rg.GetMDArrayNames() or []:
+            dimensions = rg.OpenMDArray(name).GetDimensions()
+            if both <= {one.GetType() for one in dimensions}:
+                names.update(one.GetName() for one in dimensions)
+        return names
 
     @staticmethod
     def _spatial_axes(
@@ -16167,7 +16414,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     ) -> bool:
         """Whether a spatial dimension carries the coordinates about to be written.
 
-        Two differences from `_dimension_holds`, which answers the same question for a band
+        Three differences from `_dimension_holds`, which answers the same question for a band
         axis and is deliberately left alone:
 
         - **A tolerance, not equality.** `set_variable` does not read the store's
@@ -16180,6 +16427,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
           with the coordinate's magnitude — a latitude near 50 is off by ~5e-6, far more
           than a step-scaled `atol` alone allows — so the relative `rtol` tracks the
           value while the `atol` floor covers an axis whose coordinates sit near zero.
+        - **The place that one step gives counts too.** A raster has nothing else to say where its
+          rows are, and those of a Gaussian grid are not equally far apart (#2172).
         - **Coordinates are required.** `_dimension_holds` falls back to the size when a
           dimension has no indexing variable, which is right for a band axis that never had
           coordinates. Here it would let any coordinate-less horizontal axis of the same
@@ -16202,15 +16451,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         same = stored is not None and len(stored) == len(wanted)
         if same:
             held = np.asarray(stored, dtype="float64").ravel()
-            # Scaled to the axis' own step, so the slack is a fraction of a cell rather
-            # than an absolute distance that would mean one thing in degrees and another
-            # in metres.
-            step = float(np.abs(np.diff(held)).max()) if len(held) > 1 else 1.0
-            same = bool(
-                np.allclose(
-                    held, wanted, rtol=1e-6, atol=abs(step) * 1e-6, equal_nan=True
-                )
-            )
+            # The slack is a fraction of a cell rather than an absolute distance that would
+            # mean one thing in degrees and another in metres.
+            same = same_cells(held, wanted) or same_cells(evenly_spaced(held), wanted)
         return same
 
     @staticmethod
@@ -16657,8 +16900,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         if y_vals.size > 1 and y_vals[0] < y_vals[-1]:
             arr = arr[:, ::-1, :]
             y_vals = y_vals[::-1]
-        d_x = abs(x_coords[1] - x_coords[0]) if x_coords.size > 1 else 1.0
-        d_y = abs(y_coords[1] - y_coords[0]) if y_coords.size > 1 else d_x
+        d_x = abs(cell_step(x_coords)) if x_coords.size > 1 else 1.0
+        d_y = abs(cell_step(y_coords)) if y_coords.size > 1 else d_x
         geo = (
             float(x_vals[0] - d_x / 2.0),
             float(d_x),
