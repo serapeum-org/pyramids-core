@@ -195,6 +195,29 @@ that leaked out of an empty table lookup. Only affects code catching the old typ
 
 ### unreleased
 
+**The reductions of a `DatasetCollection` over time leave out the no-data number.** `mean`, `sum`, `min`, `max`, `std`,
+`var`, `reduce`, `groupby` and `resample` skipped NaN only, and counted a declared number such as -9999 as a value. A
+cell with 1 mm of rain on one day and a gap on the next had a sum of -9998. It is 1 now. The same holds for
+`pyramids collection reduce` and `pyramids collection resample`. What changes in the results
+([#2193](https://github.com/serapeum-org/pyramids-core/issues/2193)):
+
+- The `Dataset` of `reduce` and `resample`, and the files of the two commands, have NaN in their gaps and declare NaN.
+  They used to declare the number of the stack.
+- A `sum` without any value is NaN. In a stack with NaN gaps it was 0.
+- A stack of whole numbers that declares a number gives `float64`, because whole numbers have no NaN. One that declares
+  none gives the same types as before.
+
+Code that replaced the number with NaN first can drop that step. `DatasetCollection.data` still holds the number.
+
+Some Zarr stores of `to_zarr` still have their gaps counted: those from packed files, and those from files that do not
+all declare the same number. Such a store declares the number that the first file stores, and its gaps do not match it.
+Reduce the files instead.
+
+**`from_files` finds the date by `date_format`.** It looked for four, two and two digits in every name, so
+`%Y%m%d%H%M%S` read `rain_20221105120000.tif` as 10 January 2022. Read such stacks again. Names like `rain_20221105.tif`
+and `rain_2022-11.tif` no longer need a `date_regex`
+([#2195](https://github.com/serapeum-org/pyramids-core/issues/2195)).
+
 **A count or a delay below 1 is refused with a `ValueError`.** Three of these used to pass without an error, so check
 code that computes the value ([#2098](https://github.com/serapeum-org/pyramids-core/issues/2098)):
 

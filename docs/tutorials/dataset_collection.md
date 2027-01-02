@@ -51,7 +51,10 @@ The DatasetCollection object has the following attributes:
   `"S2_*.tif"`).
 - `date_format: str | None` — `strptime` format of the date in the file names, e.g. `"%Y.%m.%d"`. When given, the
   timesteps are sorted by date and it becomes the time axis. Default `None` (no ordering, no time axis).
-- `date_regex: str` — where the date sits in each name; default `r"\d{4}.\d{2}.\d{2}"`.
+- `date_regex: str | None` — where the date sits in each name. By default it is the first text that has the form of
+  `date_format` and is not a part of a longer number: `"%Y%m%d%H%M%S"` reads `rain_20221105120000.tif`. Two forms
+  are also read from a longer number: ten digits, such as `"%Y%m%d%H"`, and `"%Y-%m-%d"` with any separator. Pass a
+  pattern for another date in a longer number, and for a format with names, such as `"%d%b%Y"`.
 - `start`, `end: datetime | None` — inclusive date-range filter (needs `date_format`).
 - `meta`, `gdal_env`, `validate` — pre-computed metadata, a signer's GDAL config, and a header-alignment check; see
   the API reference.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import fnmatch
 import numbers
@@ -9,7 +10,7 @@ import re
 import tempfile
 import textwrap
 import warnings
-from collections.abc import Callable, Hashable, Sequence
+from collections.abc import Callable, Hashable, Iterator, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Unpack, cast
@@ -26,7 +27,12 @@ from pyramids.base._compute_backend import (
     require_backend_method,
     require_compute_backend,
 )
-from pyramids.base._domain import INHERIT_NO_DATA, free_no_data, is_stored_no_data
+from pyramids.base._domain import (
+    INHERIT_NO_DATA,
+    free_no_data,
+    is_nan_sentinel,
+    is_stored_no_data,
+)
 from pyramids.base._engine_path import call_operation
 from pyramids.base._errors import (
     AlignmentError,
@@ -219,11 +225,88 @@ _SIDECAR_SUFFIXES = (
 )
 
 
+#: How many digits each code of a date format stands for. `%f` has one to six.
+_DATE_DIGITS = {
+    "%Y": "4",
+    "%y": "2",
+    "%m": "2",
+    "%d": "2",
+    "%j": "3",
+    "%H": "2",
+    "%M": "2",
+    "%S": "2",
+    "%f": "1,6",
+}
+
+
+def _date_pattern(date_format: str) -> str | None:
+    """Return the pattern of the text that a date format describes.
+
+    Args:
+        date_format: A :func:`~datetime.datetime.strptime` format.
+
+    Returns:
+        str | None: The pattern, or `None` when the format has a code that is not a fixed number of
+        digits, such as the name of a month (`%b`).
+
+    Examples:
+        - Every code becomes its digits, and the text between them stays:
+            ```python
+            >>> from pyramids.dataset.collection import _date_pattern
+            >>> print(_date_pattern("%Y-%m"))
+            \\d{4}\\-\\d{2}
+            >>> print(_date_pattern("%d%b%Y"))
+            None
+
+            ```
+    """
+    parts = re.findall(r"%.|[^%]+", date_format)
+    if any(part[0] == "%" and part not in _DATE_DIGITS for part in parts):
+        pattern = None
+    else:
+        pattern = "".join(
+            rf"\d{{{_DATE_DIGITS[part]}}}" if part[0] == "%" else re.escape(part)
+            for part in parts
+        )
+    return pattern
+
+
+def _date_text(name: str, date_format: str) -> str:
+    """Return the text in a file name that a date format describes.
+
+    The digits of a longer number are left out, because they can look like a date: the first seven
+    of the Landsat scene `LC81900312022309LGN00` are the year 8190 and the day 31.
+
+    Args:
+        name: The file name.
+        date_format: A :func:`~datetime.datetime.strptime` format.
+
+    Returns:
+        str: The first text that has the form of `date_format`.
+
+    Raises:
+        ValueError: The name holds no such text.
+    """
+    pattern = _date_pattern(date_format)
+    # This used to be the pattern for every format. Where it finds the whole date, as `2022110512`
+    # for `%Y%m%d%H`, the answer stays the same, also inside a longer number.
+    found = re.search(r"\d{4}.\d{2}.\d{2}", name)
+    if pattern is not None and not (found and re.fullmatch(pattern, found.group())):
+        found = re.search(rf"(?<!\d){pattern}(?!\d)", name)
+    if found is None:
+        raise ValueError(
+            f"date format {date_format!r} matched no date in {name!r}; a date inside a longer "
+            "number, or with the name of a month, needs the date_regex of "
+            "DatasetCollection.from_files"
+        )
+    return found.group()
+
+
 class _GroupedCollection:
     """Lightweight view over a :class:`DatasetCollection` grouped by label.
 
     One reduction method per dask op. Each call returns a
-    ``{label: ndarray}`` dict.
+    `{label: ndarray}` dict.
 
     The reduction is single-pass: one lazy :func:`dask.array` reduction is
     built per group and all of them are evaluated in a single
@@ -246,7 +329,7 @@ class _GroupedCollection:
         interleave across chunks.
         """
         return _grouped_reduce(
-            self._collection.data,
+            self._collection._time_cube(nan_gaps=True),
             np.asarray(self._labels),
             sorted(set(self._labels)),
             op_name,
@@ -258,10 +341,10 @@ class _GroupedCollection:
 
         Args:
             skipna (bool):
-                Ignore NaNs in the reduction. Default is True.
+                Ignore the gaps: NaN and the declared no-data number. Default is True.
 
         Returns:
-            dict: Mapping of ``{label: ndarray}`` with one reduced array per group.
+            dict: Mapping of `{label: ndarray}` with one reduced array per group.
         """
         return self._reduce_per_label("mean", skipna=skipna)
 
@@ -270,10 +353,10 @@ class _GroupedCollection:
 
         Args:
             skipna (bool):
-                Ignore NaNs in the reduction. Default is True.
+                Ignore the gaps: NaN and the declared no-data number. Default is True.
 
         Returns:
-            dict: Mapping of ``{label: ndarray}`` with one reduced array per group.
+            dict: Mapping of `{label: ndarray}` with one reduced array per group.
         """
         return self._reduce_per_label("sum", skipna=skipna)
 
@@ -282,10 +365,10 @@ class _GroupedCollection:
 
         Args:
             skipna (bool):
-                Ignore NaNs in the reduction. Default is True.
+                Ignore the gaps: NaN and the declared no-data number. Default is True.
 
         Returns:
-            dict: Mapping of ``{label: ndarray}`` with one reduced array per group.
+            dict: Mapping of `{label: ndarray}` with one reduced array per group.
         """
         return self._reduce_per_label("min", skipna=skipna)
 
@@ -294,10 +377,10 @@ class _GroupedCollection:
 
         Args:
             skipna (bool):
-                Ignore NaNs in the reduction. Default is True.
+                Ignore the gaps: NaN and the declared no-data number. Default is True.
 
         Returns:
-            dict: Mapping of ``{label: ndarray}`` with one reduced array per group.
+            dict: Mapping of `{label: ndarray}` with one reduced array per group.
         """
         return self._reduce_per_label("max", skipna=skipna)
 
@@ -306,10 +389,10 @@ class _GroupedCollection:
 
         Args:
             skipna (bool):
-                Ignore NaNs in the reduction. Default is True.
+                Ignore the gaps: NaN and the declared no-data number. Default is True.
 
         Returns:
-            dict: Mapping of ``{label: ndarray}`` with one reduced array per group.
+            dict: Mapping of `{label: ndarray}` with one reduced array per group.
         """
         return self._reduce_per_label("std", skipna=skipna)
 
@@ -318,10 +401,10 @@ class _GroupedCollection:
 
         Args:
             skipna (bool):
-                Ignore NaNs in the reduction. Default is True.
+                Ignore the gaps: NaN and the declared no-data number. Default is True.
 
         Returns:
-            dict: Mapping of ``{label: ndarray}`` with one reduced array per group.
+            dict: Mapping of `{label: ndarray}` with one reduced array per group.
         """
         return self._reduce_per_label("var", skipna=skipna)
 
@@ -421,7 +504,7 @@ def _grouped_reduce(
     them all with a single :func:`dask.compute`. Because the groups partition
     the time axis, that one pass reads each source chunk exactly once
     regardless of how the groups interleave across chunks — the property a
-    per-label loop of separate ``.compute()`` calls cannot guarantee.
+    per-label loop of separate `.compute()` calls cannot guarantee.
 
     Trade-off: batching every group into one compute lets the scheduler run
     multiple groups' reads and partials concurrently, so peak memory scales
@@ -429,25 +512,28 @@ def _grouped_reduce(
     time — the deliberate I/O-for-memory trade behind reading each chunk once.
 
     Args:
-        data: Lazy ``dask.array`` of shape ``(T, B, R, C)`` (the collection cube).
-        label_array: Per-timestep group labels, length ``T``.
+        data: Lazy `dask.array` of shape `(T, B, R, C)` (the collection cube).
+        label_array: Per-timestep group labels, length `T`.
         ordered_labels: Unique labels in output order.
-        op_name: One of ``mean / sum / min / max / std / var``.
+        op_name: One of `mean / sum / min / max / std / var`.
         skipna: Use the nan-aware variant when True.
 
     Returns:
-        dict: ``{label: ndarray}`` with one reduced ``(B, R, C)`` array per group.
+        dict: `{label: ndarray}` with one reduced `(B, R, C)` array per group.
     """
     func = require_backend_method(
         "resolve_dask_op", "DatasetCollection grouped reductions"
     )(op_name, skipna=skipna)
-    reductions = [
-        func(data[np.nonzero(label_array == label)[0].tolist()], axis=0)
-        for label in ordered_labels
+    groups = [
+        data[np.nonzero(label_array == label)[0].tolist()] for label in ordered_labels
     ]
-    computed = require_backend_method(
-        "compute", "DatasetCollection grouped reductions"
-    )(*reductions)
+    reductions = [
+        _gap_where_nothing_was_added(func(group, axis=0), group, op_name, skipna)
+        for group in groups
+    ]
+    compute = require_backend_method("compute", "DatasetCollection grouped reductions")
+    with _no_remarks_about_empty_cells():
+        computed = compute(*reductions)
     return {
         label: np.asarray(reduced) for label, reduced in zip(ordered_labels, computed)
     }
@@ -464,29 +550,29 @@ def _grouped_reduce_time(
     index: pd.DatetimeIndex,
     min_count: int = 0,
 ) -> dict:
-    """Single-pass grouped reduction over the time axis for any ``resample`` / ``reduce`` op.
+    """Single-pass grouped reduction over the time axis for any `resample` / `reduce` op.
 
     The generalisation of :func:`_grouped_reduce` used by
     :meth:`DatasetCollection.resample`: it delegates each window to
-    :func:`build_group_reduction` (so the six associative ops, ``median`` /
-    ``quantile`` / ``percentile``, ``mode`` and ``trend`` / ``sens_slope`` all
+    :func:`build_group_reduction` (so the six associative ops, `median` /
+    `quantile` / `percentile`, `mode` and `trend` / `sens_slope` all
     share one code path) and still evaluates every window in a single
     :func:`dask.compute`, reading each source chunk once.
 
     Args:
-        data: Lazy ``(T, B, R, C)`` dask cube.
-        label_array: Per-timestep window labels, length ``T``.
+        data: Lazy `(T, B, R, C)` dask cube.
+        label_array: Per-timestep window labels, length `T`.
         ordered_labels: Unique window labels in output order.
         op: One of :data:`TIME_REDUCE_OPS`.
         skipna: Use the nan-aware variant when True.
-        q: Level for ``percentile`` / ``quantile``; ``None`` otherwise.
-        index: Per-timestep timestamps, aligned with ``label_array``; supplies
+        q: Level for `percentile` / `quantile`; `None` otherwise.
+        index: Per-timestep timestamps, aligned with `label_array`; supplies
             each window's day offsets for the trend ops.
         min_count: Forwarded to :func:`build_group_reduction` so a window with fewer than
-            ``min_count`` valid samples is no-data (``skipna`` only); ``0`` gates nothing.
+            `min_count` valid samples is no-data (`skipna` only); `0` gates nothing.
 
     Returns:
-        dict: ``{label: ndarray}`` with one reduced ``(B, R, C)`` array per window.
+        dict: `{label: ndarray}` with one reduced `(B, R, C)` array per window.
     """
     build = require_backend_method(
         "build_group_reduction", "DatasetCollection.resample"
@@ -498,22 +584,126 @@ def _grouped_reduce_time(
         if op in _TREND_OPS:
             stamps = index[positions]
             window_x = (stamps - stamps[0]) / np.timedelta64(1, "D")
-        reductions.append(
-            build(
-                data[positions.tolist()],
-                op,
-                skipna=skipna,
-                q=q,
-                x=window_x,
-                min_count=min_count,
-            )
-        )
-    computed = require_backend_method("compute", "DatasetCollection.resample")(
-        *reductions
-    )
+        window = data[positions.tolist()]
+        reduced = build(window, op, skipna=skipna, q=q, x=window_x, min_count=min_count)
+        reductions.append(_gap_where_nothing_was_added(reduced, window, op, skipna))
+    compute = require_backend_method("compute", "DatasetCollection.resample")
+    with _no_remarks_about_empty_cells():
+        computed = compute(*reductions)
     return {
         label: np.asarray(reduced) for label, reduced in zip(ordered_labels, computed)
     }
+
+
+@contextlib.contextmanager
+def _no_remarks_about_empty_cells() -> Iterator[None]:
+    """Keep numpy from warning about the cells that have no value at any step.
+
+    Their reduction is NaN, which is the right answer. Most stacks have such cells, such as the sea
+    in a stack of rainfall. Other warnings, such as an overflow, still come through.
+    """
+    with warnings.catch_warnings():
+        for remark in ("All-NaN slice", "invalid value encountered in divide"):
+            warnings.filterwarnings("ignore", remark, RuntimeWarning)
+        yield
+
+
+def _gap_where_nothing_was_added(reduced: Any, cube: Any, op: str, skipna: bool) -> Any:
+    """Return a reduction with NaN in the cells where a sum had no value to add.
+
+    A sum that skips NaN is 0 for a cell without any value. That reads as a measured 0, such as a
+    month without rain, and every other operation gives NaN there.
+
+    Args:
+        reduced: The reduction of `cube` over its first axis.
+        cube: The steps that were reduced, with NaN in the gaps.
+        op: The name of the operation. Only `"sum"` is changed.
+        skipna: Whether the operation skipped NaN.
+
+    Returns:
+        `reduced`, still lazy. Whole numbers have no gaps and come back as they are.
+    """
+    if op == "sum" and skipna and np.issubdtype(cube.dtype, np.inexact):
+        nothing = np.isnan(cube).all(axis=0)
+        reduced = np.where(nothing, reduced.dtype.type(np.nan), reduced)
+    return reduced
+
+
+def _gaps_to_nan(stored: Any, numbers: Sequence[Any]) -> Any:
+    """Return a cube with NaN in the cells that hold the no-data number of their band.
+
+    Args:
+        stored: The cube as the file holds it, numpy or dask. The bands are on the third axis from
+            the end.
+        numbers: The no-data number of each band, or `None` for a band that has none.
+
+    Returns:
+        The cube with its own floating type, or `float64` for whole numbers, which have no NaN.
+        `stored` itself when no band has a number.
+    """
+    fills = tuple(numbers)
+    floating = np.issubdtype(stored.dtype, np.inexact)
+    out_dtype = stored.dtype if floating else np.dtype("float64")
+    if all(is_nan_sentinel(number) for number in fills):
+        result = stored
+    elif isinstance(stored, np.ndarray):
+        result = _gaps_to_nan_in_block(stored, numbers=fills, out_dtype=out_dtype)
+    else:
+        result = stored.map_blocks(
+            _gaps_to_nan_in_block,
+            numbers=fills,
+            out_dtype=out_dtype,
+            dtype=out_dtype,
+            meta=np.empty((0,) * stored.ndim, dtype=out_dtype),
+        )
+    return result
+
+
+def _gaps_to_nan_in_block(
+    stored: np.typing.NDArray,
+    *,
+    numbers: tuple[Any, ...],
+    out_dtype: np.dtype,
+    block_info: dict[Any, Any] | None = None,
+) -> np.typing.NDArray:
+    """Do the work of :func:`_gaps_to_nan` for one block.
+
+    It is a function of the module so that dask can send it to a worker.
+
+    Args:
+        stored: The values of the block.
+        numbers: The no-data number of each band of the whole cube.
+        out_dtype: The type of the result.
+        block_info: Where the block is in the cube. dask fills it in, and a cube that is not split
+            has none.
+
+    Returns:
+        np.ndarray: A copy of the block with NaN in its gaps.
+    """
+    first = 0 if block_info is None else block_info[None]["array-location"][-3][0]
+    values = stored.astype(out_dtype, copy=True)
+    for position in range(stored.shape[-3]):
+        number = numbers[first + position]
+        if not is_nan_sentinel(number):
+            band = stored[..., position, :, :]
+            values[..., position, :, :][is_stored_no_data(band, number)] = np.nan
+    return values
+
+
+def _own_or_shared(own: Sequence[Any], shared: Sequence[Any]) -> list[Any]:
+    """Return the no-data number of each band of a timestep.
+
+    Args:
+        own: What the timestep declares, per band.
+        shared: What the collection declares, for a band of which the timestep declares nothing.
+
+    Returns:
+        list: One number per band, or `None`.
+    """
+    return [
+        number if number is not None else default
+        for number, default in zip(own, shared, strict=True)
+    ]
 
 
 def _crs_equal(a: CRS | None, b: CRS | None) -> bool:
@@ -544,13 +734,14 @@ def _lazy_timestep(
     gdal_env: dict[str, str] | None,
     lock: Any,
     open_options: tuple[str, ...] | None = None,
+    numbers: Sequence[Any] | None = None,
 ):
-    """Build a spatially-tiled ``(B, Y, X)`` dask array for one timestep (ARC-45).
+    """Build a spatially-tiled `(B, Y, X)` dask array for one timestep (ARC-45).
 
     Reuses :func:`pyramids.dataset.ops.io._read_chunk`, so each dask block reads only
-    its own window (``ReadAsArray(xoff, yoff, xsize, ysize)``) through a path-keyed
-    :class:`CachingFileManager`. Stacking these along time gives a ``(T, B, Y, X)``
-    cube tiled on ``(Y, X)`` — so a time-axis reduction tiles spatially instead of
+    its own window (`ReadAsArray(xoff, yoff, xsize, ysize)`) through a path-keyed
+    :class:`CachingFileManager`. Stacking these along time gives a `(T, B, Y, X)`
+    cube tiled on `(Y, X)` — so a time-axis reduction tiles spatially instead of
     holding whole rasters, and a single raster larger than RAM is read tile-by-tile
     instead of failing outright. Module-level so the graph stays pickle-safe (only
     the path + config dict cross the wire).
@@ -566,6 +757,7 @@ def _lazy_timestep(
             `FILE_CACHE` slot) serialise their tile reads on the same handle (L4).
         open_options: GDAL open options the collection was opened with, applied to
             every reopen of the file, or `None`.
+        numbers: See :func:`_unpack_lazy_timestep`.
 
     Returns:
         dask.array.Array: A lazy `(B, Y, X)` array tiled on the spatial axes, in
@@ -599,7 +791,9 @@ def _lazy_timestep(
         single_band=False,
         gdal_env=gdal_env or None,
     )
-    return _unpack_lazy_timestep(stored, path, band_count, gdal_env, open_options)
+    return _unpack_lazy_timestep(
+        stored, path, band_count, gdal_env, open_options, numbers
+    )
 
 
 def _unpack_lazy_timestep(
@@ -608,6 +802,7 @@ def _unpack_lazy_timestep(
     band_count: int,
     gdal_env: dict[str, str] | None,
     open_options: tuple[str, ...] | None,
+    numbers: Sequence[Any] | None = None,
 ) -> Any:
     """Put one timestep's lazy cube into physical units, with that file's own recipe.
 
@@ -629,10 +824,15 @@ def _unpack_lazy_timestep(
         gdal_env: The collection's GDAL configuration, installed around the header
             open (for a remote file), or `None`.
         open_options: GDAL open options the collection was opened with, or `None`.
+        numbers: The collection's no-data number of each band. When given, NaN replaces the
+            cells that hold the number their band declares in this file, or this one where the
+            file declares none. It has to happen here, because unpacking changes the number with
+            the other cells. `None` (default) leaves every cell as it is.
 
     Returns:
         The lazy `float64` cube in physical units -- a band with no usable recipe gets
-        the identity -- or `stored` unchanged, same dtype, when no band is packed.
+        the identity -- or the cube in its stored units when no band is packed. That one
+        keeps its dtype, except for whole numbers that got a `NaN` from `numbers`.
 
     Raises:
         RuntimeError: GDAL cannot open the file's header (the same failure the lazy
@@ -648,7 +848,25 @@ def _unpack_lazy_timestep(
             (header.GetRasterBand(i).GetScale(), header.GetRasterBand(i).GetOffset())
             for i in range(1, band_count + 1)
         ]
+        declared = [
+            header.GetRasterBand(i).GetNoDataValue() for i in range(1, band_count + 1)
+        ]
         header = None
+    if numbers is not None:
+        stored = _gaps_to_nan(stored, _own_or_shared(declared, numbers))
+    return _unpack_bands(stored, pairs)
+
+
+def _unpack_bands(stored: Any, pairs: Sequence[tuple[Any, Any]]) -> Any:
+    """Put a `(bands, rows, cols)` cube of stored counts into physical units.
+
+    Args:
+        stored: The cube, numpy or dask.
+        pairs: The `(scale, offset)` of each band, as GDAL answers them.
+
+    Returns:
+        The `float64` cube, or `stored` unchanged when no band is packed.
+    """
     usable = [(None, None) if _is_identity_packing(*pair) else pair for pair in pairs]
     if all(scale is None and offset is None for scale, offset in usable):
         return stored
@@ -2961,7 +3179,7 @@ class DatasetCollection(CFHistoryMixin):
         subset of timesteps carrying that label.
 
         Note:
-            Each reduction evaluates all groups in a single ``dask.compute``,
+            Each reduction evaluates all groups in a single `dask.compute`,
             so every source chunk is read once, but peak memory scales with the
             number of groups computed in parallel. For very high-cardinality
             groupings (hundreds of labels) prefer coarser labels or reduce in
@@ -3000,104 +3218,98 @@ class DatasetCollection(CFHistoryMixin):
     ) -> list[tuple[Any, Dataset]]:
         """Resample the time axis by a calendar frequency, grid-attached.
 
-        Buckets the timesteps by a pandas offset alias (``"1MS"``, ``"7D"``,
-        ``"6h"``, …), reduces each window with ``op``, and wraps every window's
+        Buckets the timesteps by a pandas offset alias (`"1MS"`, `"7D"`,
+        `"6h"`, …), reduces each window with `op`, and wraps every window's
         result back into a :class:`~pyramids.dataset.Dataset` carrying the
-        collection's geotransform / CRS / no-data — so callers get
-        ready-to-write rasters instead of a bare ``{label: ndarray}`` dict.
+        collection's geotransform / CRS — so callers get
+        ready-to-write rasters instead of a bare `{label: ndarray}` dict.
 
-        The per-timestep timestamps are supplied by the caller (``times``)
+        The per-timestep timestamps are supplied by the caller (`times`)
         because a :class:`DatasetCollection` does not itself carry a time
-        coordinate. The reduction runs through :attr:`data`, so the optional
-        pyramids-lazy backend is required.
+        coordinate. It needs the optional pyramids-lazy backend.
 
         Every window is evaluated in a single :func:`dask.compute`, so each
         source chunk is read once regardless of op.
 
-        Gaps must be encoded as ``NaN``. Like :attr:`data` and the associative
-        reducers, this method does **not** mask the collection's declared
-        numeric sentinel (e.g. ``-9999``): such a cell is treated as an ordinary
-        value, so reduce it only after NaN-filling the gaps. A window cell that
-        is all-``NaN`` reduces to ``NaN`` (the float no-data of #359), even
-        though the returned :class:`~pyramids.dataset.Dataset` still declares the
-        collection's sentinel.
+        A cell is a gap when it is `NaN` or holds the no-data number that its band
+        declares (e.g. `-9999`); a timestep that declares none is read with the number
+        of the collection. A cell without a value in a window is `NaN` for every op,
+        also for `"sum"`, and the returned :class:`~pyramids.dataset.Dataset` declares
+        `NaN` as its no-data value. Whole numbers have no `NaN`, so a stack of them that
+        declares a number gives `float64`. One that declares none has no gaps, and its
+        `"sum"`, `"min"` and `"max"` stay whole numbers.
 
         Args:
-            times: Per-timestep timestamps, length ``self.time_length``. Any
-                value :func:`pandas.to_datetime` accepts (``datetime``,
-                ``"2022-01-01"``, ``pandas.Timestamp``, a ``DatetimeIndex``, …),
+            times: Per-timestep timestamps, length `self.time_length`. Any
+                value :func:`pandas.to_datetime` accepts (`datetime`,
+                `"2022-01-01"`, `pandas.Timestamp`, a `DatetimeIndex`, …),
                 aligned with the collection's timestep order. Strings that mix
                 precisions (fractional and whole seconds) or differing UTC
                 offsets are parsed per element, so a heterogeneous scene-stack
                 list does not need pre-normalising. Because each string is parsed
                 independently, pass unambiguous (preferably ISO 8601) strings — a
-                locale-ambiguous ``DD/MM`` vs ``MM/DD`` list may be read with mixed
+                locale-ambiguous `DD/MM` vs `MM/DD` list may be read with mixed
                 conventions rather than rejected; in a parse that must fall back,
                 naive elements of a naive/aware mix are read as UTC; and integer
                 epochs follow pandas' default nanosecond unit.
-            freq: A pandas offset alias naming the window size, e.g. ``"1MS"``
-                (month start), ``"7D"`` (weekly), ``"1D"``, ``"6h"``.
-            op: Reduction operation. The associative statistics ``"mean"``
-                (default), ``"sum"``, ``"min"``, ``"max"``, ``"std"``,
-                ``"var"``; the holistic ``"median"``; ``"percentile"`` (needs
-                ``q`` in ``(0, 100]``) or its ``[0, 1]`` twin ``"quantile"``
-                (needs ``q`` in ``(0, 1]``); ``"mode"`` (per-pixel modal value,
+            freq: A pandas offset alias naming the window size, e.g. `"1MS"`
+                (month start), `"7D"` (weekly), `"1D"`, `"6h"`.
+            op: Reduction operation. The associative statistics `"mean"`
+                (default), `"sum"`, `"min"`, `"max"`, `"std"`,
+                `"var"`; the holistic `"median"`; `"percentile"` (needs
+                `q` in `(0, 100]`) or its `[0, 1]` twin `"quantile"`
+                (needs `q` in `(0, 1]`); `"mode"` (per-pixel modal value,
                 NaN-aware, smallest value on a tie); and the per-pixel slope
-                over the window's timestamps, ``"trend"`` (least squares) or
-                ``"sens_slope"`` (Theil–Sen), both in value-units per day.
-                ``"sens_slope"`` forms the full ``O(T²)`` pairwise-slope set per
-                window, so it is heavier than ``"trend"`` on a long window.
-            skipna: When ``True`` (default) ignore ``NaN`` in each window (the
-                declared numeric sentinel is not skipped — see above). When
-                ``False``, any ``NaN`` in a pixel's window makes that pixel
-                ``NaN`` for every op **except** ``mode`` (the associative six and
-                ``median`` / ``quantile`` / ``percentile`` propagate it, and the
-                trend ops treat the pixel as a gap). Under ``skipna=True`` the
-                trend ops need at least two non-``NaN`` timesteps. ``mode`` is
+                over the window's timestamps, `"trend"` (least squares) or
+                `"sens_slope"` (Theil–Sen), both in value-units per day.
+                `"sens_slope"` forms the full `O(T²)` pairwise-slope set per
+                window, so it is heavier than `"trend"` on a long window.
+            skipna: When `True` (default) ignore the gaps in each window. When
+                `False`, any gap in a pixel's window makes that pixel
+                `NaN` for every op **except** `mode` (the associative six and
+                `median` / `quantile` / `percentile` propagate it, and the
+                trend ops treat the pixel as a gap). Under `skipna=True` the
+                trend ops need at least two timesteps with a value. `mode` is
                 always NaN-aware (a gap is never a mode), so its result does not
-                depend on ``skipna``.
-            q: The level for ``op="percentile"`` (``0 < q <= 100``) or
-                ``op="quantile"`` (``0 < q <= 1``). Required for those two ops
+                depend on `skipna`.
+            q: The level for `op="percentile"` (`0 < q <= 100`) or
+                `op="quantile"` (`0 < q <= 1`). Required for those two ops
                 and rejected for every other op.
             origin: Anchors the fixed-width bins (passed to :class:`pandas.Grouper`,
-                normalised for timezone). Left ``None`` (default) the bins keep
-                pandas' default epoch/``"start_day"`` anchoring, so a window request
-                spanning the full range (e.g. ``freq=f"{span_days}D"``) can still
+                normalised for timezone). Left `None` (default) the bins keep
+                pandas' default epoch/`"start_day"` anchoring, so a window request
+                spanning the full range (e.g. `freq=f"{span_days}D"`) can still
                 split in two when the extreme timestamps straddle an epoch-anchored
-                boundary. Pass ``"start"`` (or an explicit
-                :class:`~pandas.Timestamp`, e.g. ``times.min()``) to anchor the
-                first bin on ``times.min()`` and collapse such a request to a single
-                whole-window bucket. A tz-aware ``Timestamp`` is accepted for a
+                boundary. Pass `"start"` (or an explicit
+                :class:`~pandas.Timestamp`, e.g. `times.min()`) to anchor the
+                first bin on `times.min()` and collapse such a request to a single
+                whole-window bucket. A tz-aware `Timestamp` is accepted for a
                 tz-aware index: bucketing runs in UTC, and window labels are
                 returned in the index's timezone.
             min_count: Minimum number of valid samples a window needs for a cell to
-                carry a value; a window with fewer resolves to ``NaN`` (the float
-                no-data) instead of a statistic computed from too few samples. ``0``
+                carry a value; a window with fewer resolves to `NaN` (the float
+                no-data) instead of a statistic computed from too few samples. `0`
                 (default) gates nothing and leaves today's behaviour unchanged, and
-                it is only meaningful with ``skipna=True`` (ignored otherwise).
-                Consistent with this method's gap model, "valid" counts
-                **non-``NaN``** cells only: a declared numeric sentinel is an
-                ordinary value here (:attr:`data` does not mask it), so it counts as
-                a valid sample — encode gaps as ``NaN`` (NaN-fill a sentinel first)
-                for them to count as missing. Given NaN gaps, this emits a window
-                built from one of ~30 expected daily inputs as missing rather than a
-                confident-looking value. Mirrors the ``min_count`` of
+                it is only meaningful with `skipna=True` (ignored otherwise).
+                A gap, `NaN` or the declared number, is not a valid sample. This emits
+                a window built from one of ~30 expected daily inputs as missing rather than a
+                confident-looking value. Mirrors the `min_count` of
                 :meth:`pandas.DataFrame.sum` / :meth:`xarray.DataArray.sum`,
                 generalised here to every op.
 
         Returns:
-            list[tuple[Any, Dataset]]: ``(window_label, dataset)`` pairs, one
-            per non-empty window, sorted by window label. ``window_label`` is
+            list[tuple[Any, Dataset]]: `(window_label, dataset)` pairs, one
+            per non-empty window, sorted by window label. `window_label` is
             the :class:`pandas.Timestamp` at the window's left edge; each
-            ``dataset`` is a grid-attached reduction of that window.
+            `dataset` is a grid-attached reduction of that window.
 
         Raises:
-            ValueError: ``op`` is not a supported reduction; ``q`` is missing,
+            ValueError: `op` is not a supported reduction; `q` is missing,
                 out of range, or supplied for an op that takes none;
-                ``len(times)`` does not match :attr:`time_length`; ``times``
-                contains an unparseable / ``NaT`` entry; or ``min_count`` is
+                `len(times)` does not match :attr:`time_length`; `times`
+                contains an unparseable / `NaT` entry; or `min_count` is
                 negative.
-            TypeError: ``min_count`` is not an integer.
+            TypeError: `min_count` is not an integer.
 
         Examples:
             - Two January days collapse to one monthly median window; the
@@ -3135,7 +3347,7 @@ class DatasetCollection(CFHistoryMixin):
                 >>> slope = coll.resample(times, freq="1YS", op="trend")  # doctest: +SKIP
 
                 ```
-            - Anchor a span-wide window on ``times.min()`` so it stays a single
+            - Anchor a span-wide window on `times.min()` so it stays a single
               bucket instead of splitting on an epoch-aligned boundary:
                 ```python
                 >>> span = coll.resample(times, freq="30D", op="median", origin="start")  # doctest: +SKIP
@@ -3181,7 +3393,7 @@ class DatasetCollection(CFHistoryMixin):
                 window_labels[int(pos)] = label
 
         reduced = _grouped_reduce_time(
-            self.data,
+            self._time_cube(nan_gaps=True),
             np.asarray(window_labels),
             sorted(set(window_labels)),
             op,
@@ -3193,7 +3405,7 @@ class DatasetCollection(CFHistoryMixin):
 
         result: list[tuple[Any, Dataset]] = []
         for label in sorted(reduced):
-            dataset = self._mem_dataset_from_array(np.asarray(reduced[label]))
+            dataset = self._reduced_dataset(np.asarray(reduced[label]))
             result.append((label, dataset))
         return result
 
@@ -3455,40 +3667,72 @@ class DatasetCollection(CFHistoryMixin):
         return self.series.rolling_exp(alpha, how)
 
     def _reduce(self, op_name: str, *, skipna: bool) -> np.typing.NDArray:
-        """Shared reduction dispatcher over the time axis."""
+        """Reduce the whole time axis with one of the six associative operations.
+
+        Args:
+            op_name: One of `mean`, `sum`, `min`, `max`, `std` and `var`.
+            skipna: Leave the gaps out. When `False`, a cell with a gap is NaN.
+
+        Returns:
+            np.ndarray: The `(bands, rows, cols)` reduction, with NaN where a cell has no value.
+        """
         func = require_backend_method(
             "resolve_dask_op", "DatasetCollection reductions"
         )(op_name, skipna=skipna)
-        result = func(self.data, axis=0)
-        return np.asarray(result.compute())
+        cube = self._time_cube(nan_gaps=True)
+        result = func(cube, axis=0)
+        result = _gap_where_nothing_was_added(result, cube, op_name, skipna)
+        with _no_remarks_about_empty_cells():
+            return np.asarray(result.compute())
+
+    def _reduced_dataset(self, arr: np.typing.NDArray) -> Dataset:
+        """Wrap a reduction over time, and declare the gaps it holds.
+
+        Args:
+            arr: The reduction, with NaN in its gaps.
+
+        Returns:
+            Dataset: The reduction on the collection's grid. Its no-data value is NaN, or the one
+            of the collection for whole numbers.
+        """
+        floating = np.issubdtype(arr.dtype, np.floating)
+        return self._mem_dataset_from_array(
+            arr, no_data_value=np.nan if floating else INHERIT_NO_DATA
+        )
 
     def _mem_dataset_from_array(
-        self, arr: np.typing.NDArray, source: Dataset | None = None
+        self,
+        arr: np.typing.NDArray,
+        source: Dataset | None = None,
+        no_data_value: Any = INHERIT_NO_DATA,
     ) -> Dataset:
-        """Build an in-memory ``Dataset`` from ``arr``, reusing a source's georef.
+        """Build an in-memory `Dataset` from `arr`, reusing a source's georef.
 
-        Preserves ``arr``'s own dtype — cloning the template would cast through the
+        Preserves `arr`'s own dtype — cloning the template would cast through the
         base's dtype and silently lossy-round (e.g. a float32 base rounding a float64
-        input). ``source`` defaults to the collection's base template; pass a
+        input). `source` defaults to the collection's base template; pass a
         per-timestep dataset (e.g. from :meth:`iloc`) when writing slices at their
         own georeferencing.
 
         Args:
             arr: The array to wrap.
-            source: The ``Dataset`` whose geotransform / CRS / no-data value are
-                copied. Defaults to ``self._base``.
+            source: The `Dataset` whose geotransform / CRS / no-data value are
+                copied. Defaults to `self._base`.
+            no_data_value: The no-data value to declare. Defaults to the one of `source`.
 
         Returns:
-            Dataset: A new in-memory dataset carrying ``arr``'s dtype and
-            ``source``'s georeferencing.
+            Dataset: A new in-memory dataset carrying `arr`'s dtype and
+            `source`'s georeferencing.
         """
         src = self._base if source is None else source
+        if no_data_value is INHERIT_NO_DATA:
+            no_data_value = src.no_data_value[0]
         # epsg is None only for a no-EPSG CRS reported as such (a NetCDFBase geostationary
         # grid); from_array raises CRSError on None, so fall back to the WKT.
         # No-op for a plain Dataset (reports 4326) (#706).
         return Dataset.from_array(
             arr,
-            no_data_value=src.no_data_value[0],
+            no_data_value=no_data_value,
             geo_ref=GeoReference(
                 geo=src.geotransform, epsg=crs_spec(src.epsg, src.crs)
             ),
@@ -3529,40 +3773,40 @@ class DatasetCollection(CFHistoryMixin):
 
         The whole-axis counterpart of :meth:`resample` (which reduces per calendar window): every
         timestep folds into a single output grid. Unlike the bare-array reducers
-        (:meth:`mean` / :meth:`sum` / …, which return an ``ndarray`` for the six associative ops),
+        (:meth:`mean` / :meth:`sum` / …, which return an `ndarray` for the six associative ops),
         this exposes **every** :data:`~pyramids.dataset._reduce_ops.TIME_REDUCE_OPS` op — including
-        the holistic ``median`` / ``quantile`` / ``percentile`` / ``mode`` and the trend ops
-        ``trend`` / ``sens_slope`` — and wraps the result as a ``Dataset`` carrying the collection's
-        geotransform / CRS / no-data.
+        the holistic `median` / `quantile` / `percentile` / `mode` and the trend ops
+        `trend` / `sens_slope` — and wraps the result as a `Dataset` carrying the collection's
+        geotransform / CRS.
 
-        The six associative ops share :meth:`mean`'s compute, so ``reduce("mean")`` equals
-        :meth:`mean` wrapped in a ``Dataset``. The holistic ops run :meth:`resample`'s machinery
-        over a single all-encompassing window. Like :meth:`resample` the reduction runs through
-        :attr:`data`, so the optional pyramids-lazy backend is required; gaps must be encoded as
-        ``NaN`` (the declared numeric sentinel is treated as an ordinary value — NaN-fill it first).
+        The six associative ops share :meth:`mean`'s compute, so `reduce("mean")` equals
+        :meth:`mean` wrapped in a `Dataset`. The holistic ops run :meth:`resample`'s machinery
+        over a single all-encompassing window. Like :meth:`resample` it needs the optional
+        pyramids-lazy backend, and leaves out the cells that are `NaN` or hold the declared no-data
+        number. The result has `NaN` where a cell has no value, and declares it.
 
         Args:
             op: One of :data:`~pyramids.dataset._reduce_ops.TIME_REDUCE_OPS` — the six associative
-                statistics ``mean`` (default), ``sum``, ``min``, ``max``, ``std``, ``var``; the
-                holistic ``median`` / ``quantile`` / ``percentile`` / ``mode``; or the per-pixel
-                slope ``trend`` (least squares) / ``sens_slope`` (Theil–Sen), in value-units per day.
+                statistics `mean` (default), `sum`, `min`, `max`, `std`, `var`; the
+                holistic `median` / `quantile` / `percentile` / `mode`; or the per-pixel
+                slope `trend` (least squares) / `sens_slope` (Theil–Sen), in value-units per day.
             times: Per-timestep timestamps, length :attr:`time_length`, anything
-                :func:`pandas.to_datetime` accepts. **Required** for ``trend`` / ``sens_slope`` (they
+                :func:`pandas.to_datetime` accepts. **Required** for `trend` / `sens_slope` (they
                 need the timestep spacing); ignored by every other op.
-            q: The level for ``op="percentile"`` (``0 < q <= 100``) or ``op="quantile"``
-                (``0 < q <= 1``). Required for those two and rejected for every other op.
-            skipna: When ``True`` (default) ignore ``NaN``; see :meth:`resample` for the per-op
-                ``skipna`` semantics.
+            q: The level for `op="percentile"` (`0 < q <= 100`) or `op="quantile"`
+                (`0 < q <= 1`). Required for those two and rejected for every other op.
+            skipna: When `True` (default) ignore the gaps; see :meth:`resample` for the per-op
+                `skipna` semantics.
 
         Returns:
             Dataset: One grid-attached reduction of the whole stack. For a multi-band stack the
             bands are reduced independently.
 
         Raises:
-            ValueError: ``op`` is not a supported reduction; ``q`` is missing / out of range /
-                supplied for an op that takes none; ``op`` is a trend op but ``times`` is ``None``;
-                or ``times`` is given but its length does not match :attr:`time_length` or it holds
-                an unparseable / ``NaT`` entry.
+            ValueError: `op` is not a supported reduction; `q` is missing / out of range /
+                supplied for an op that takes none; `op` is a trend op but `times` is `None`;
+                or `times` is given but its length does not match :attr:`time_length` or it holds
+                an unparseable / `NaT` entry.
 
         Examples:
             - The whole-axis median of the stack as one dataset:
@@ -3599,7 +3843,7 @@ class DatasetCollection(CFHistoryMixin):
                 index if index is not None else _coerce_time_index(list(range(length)))
             )
             reduced = _grouped_reduce_time(
-                self.data,
+                self._time_cube(nan_gaps=True),
                 np.zeros(length, dtype=int),
                 [0],
                 op,
@@ -3608,15 +3852,15 @@ class DatasetCollection(CFHistoryMixin):
                 index=grouping_index,
             )
             bands = np.asarray(reduced[0])
-        return self._mem_dataset_from_array(bands)
+        return self._reduced_dataset(bands)
 
     def mean(self, *, skipna: bool = True) -> np.typing.NDArray:
         """Element-wise mean across the time axis.
 
         Args:
-            skipna: When True (default) skip `NaN` via
-                :func:`dask.array.nanmean`; otherwise use
-                :func:`dask.array.mean`.
+            skipna: When True (default) skip the gaps: `NaN` and the
+                declared no-data number. Otherwise a cell with a gap is
+                `NaN`.
 
         Returns:
             np.ndarray: Mean array of shape `(bands, rows, cols)`.
@@ -3624,23 +3868,48 @@ class DatasetCollection(CFHistoryMixin):
         return self._reduce("mean", skipna=skipna)
 
     def sum(self, *, skipna: bool = True) -> np.typing.NDArray:
-        """Element-wise sum across the time axis."""
+        """Element-wise sum across the time axis.
+
+        A cell without any value is `NaN` with either `skipna`, and not 0.
+
+        Args:
+            skipna: See :meth:`mean`.
+
+        Returns:
+            np.ndarray: Sum array of shape `(bands, rows, cols)`.
+
+        Examples:
+            - Two days of rain. The second cell has a gap on one of them, the third on both:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.dataset import Dataset, DatasetCollection, GeoReference
+                >>> geo = GeoReference(top_left_corner=(0, 1), cell_size=1.0, epsg=4326)
+                >>> rain = [
+                ...     Dataset.from_array(np.array([day]), geo_ref=geo, no_data_value=-9999.0)
+                ...     for day in ([1.0, 1.0, -9999.0], [10.0, -9999.0, -9999.0])
+                ... ]
+                >>> stack = DatasetCollection(rain[0], time_length=2, datasets=rain)
+                >>> stack.sum().tolist()  # doctest: +SKIP
+                [[[11.0, 1.0, nan]]]
+
+                ```
+        """
         return self._reduce("sum", skipna=skipna)
 
     def min(self, *, skipna: bool = True) -> np.typing.NDArray:
-        """Element-wise minimum across the time axis."""
+        """Element-wise minimum across the time axis. See :meth:`mean`."""
         return self._reduce("min", skipna=skipna)
 
     def max(self, *, skipna: bool = True) -> np.typing.NDArray:
-        """Element-wise maximum across the time axis."""
+        """Element-wise maximum across the time axis. See :meth:`mean`."""
         return self._reduce("max", skipna=skipna)
 
     def std(self, *, skipna: bool = True) -> np.typing.NDArray:
-        """Element-wise standard deviation across the time axis."""
+        """Element-wise standard deviation across the time axis. See :meth:`mean`."""
         return self._reduce("std", skipna=skipna)
 
     def var(self, *, skipna: bool = True) -> np.typing.NDArray:
-        """Element-wise variance across the time axis."""
+        """Element-wise variance across the time axis. See :meth:`mean`."""
         return self._reduce("var", skipna=skipna)
 
     @property
@@ -3659,7 +3928,8 @@ class DatasetCollection(CFHistoryMixin):
         (see :func:`_unpack_lazy_timestep`), so the temporal reductions built on it
         (`mean`, `sum`, the grouped ones) answer in the same units as a read. The
         array is `float64` when any timestep is packed. The no-data sentinel is not
-        masked here -- on a packed timestep it is transformed like every other cell. A
+        masked here -- on a packed timestep it is transformed like every other cell. Only
+        the temporal reductions leave those cells out. A
         Zarr-backed cube is returned as the store holds it. An in-memory collection
         (built with `datasets=`, or the legacy `DatasetCollection(src, time_length=N)`
         replicate-base form) is supported too (#1349): its resident per-timestep arrays
@@ -3725,17 +3995,31 @@ class DatasetCollection(CFHistoryMixin):
 
                 ```
         """
+        return self._time_cube()
+
+    def _time_cube(self, *, nan_gaps: bool = False) -> Any:
+        """Build the cube of :attr:`data`, for the reductions with NaN in its gaps.
+
+        Args:
+            nan_gaps: Replace the cells that hold the no-data number of their band with NaN, which
+                is the only gap that the reductions skip.
+
+        Returns:
+            dask.array.Array: The lazy `(T, B, R, C)` cube. With `nan_gaps`, whole numbers are
+            `float64` when a band declares a number.
+        """
         if self._zarr_store is not None:
             # Zarr-backed cube (from_zarr): read the 4-D (T, B, R, C) array
             # lazily straight from the store — no per-file stacking. The dask from_zarr read
             # is assembled by the pyramids-lazy backend.
-            return require_backend_method("read_zarr_cube", _DATA_OP)(self._zarr_store)
+            cube = require_backend_method("read_zarr_cube", _DATA_OP)(self._zarr_store)
+            return _gaps_to_nan(cube, self._base.no_data_value) if nan_gaps else cube
         if self._files is None or len(self._files) == 0:
             # In-memory collection (#1349): no store and no file list -- a
             # datasets=-backed collection, or the legacy replicate-base
             # DatasetCollection(src, time_length=N). The per-timestep Datasets
             # are resident, so stack their physical arrays over time.
-            return self._in_memory_cube()
+            return self._in_memory_cube(nan_gaps=nan_gaps)
         meta = self._meta
         # ARC-45: build each timestep as a spatially-tiled dask array (windowed reads
         # via _read_chunk) and stack along time, so a reduction tiles spatially and a
@@ -3754,12 +4038,13 @@ class DatasetCollection(CFHistoryMixin):
                 self._gdal_env,
                 path_locks.setdefault(str(path), default_lock(f"data:{path}")),
                 open_options=self._open_options or None,
+                numbers=self._base.no_data_value if nan_gaps else None,
             )
             for path in self._files
         ]
         return require_backend_method("stack_lazy", _DATA_OP)(per_step, axis=0)
 
-    def _in_memory_cube(self) -> Any:
+    def _in_memory_cube(self, *, nan_gaps: bool = False) -> Any:
         """Stack the resident per-timestep datasets into the `(T, B, R, C)` cube.
 
         The in-memory path for :attr:`data` (#1349): a collection built with
@@ -3772,6 +4057,9 @@ class DatasetCollection(CFHistoryMixin):
         reducers run on the resident stack with no on-disk round-trip for
         genuinely in-memory scenes — a scene that is itself a file-backed
         `Dataset` handle passed via `datasets=` is read from disk here.
+
+        Args:
+            nan_gaps: See :meth:`_time_cube`.
 
         Returns:
             dask.array.Array: The lazy `(T, B, R, C)` cube over the resident
@@ -3794,7 +4082,7 @@ class DatasetCollection(CFHistoryMixin):
         expected = tuple(self._meta.shape)
         per_step = []
         for index, ds in enumerate(datasets):
-            arr = np.asarray(ds._read_array())
+            arr = np.asarray(ds._read_array(unpack=not nan_gaps))
             if arr.ndim == 2:
                 # A single-band read drops the band axis; restore it rather than
                 # blind-reshaping, so a transposed scene cannot be silently
@@ -3806,6 +4094,10 @@ class DatasetCollection(CFHistoryMixin):
                     f"{arr.shape}, expected {expected} to match the collection "
                     f"template; the datasets= scenes must be co-registered."
                 )
+            if nan_gaps:
+                numbers = _own_or_shared(ds.no_data_value, self._base.no_data_value)
+                pairs = [ds._effective_packing(band) for band in range(len(arr))]
+                arr = _unpack_bands(_gaps_to_nan(arr, numbers), pairs)
             per_step.append(
                 require_backend_method("from_array_lazy", _DATA_OP)(
                     arr, chunks=expected
@@ -3905,15 +4197,15 @@ class DatasetCollection(CFHistoryMixin):
         Args:
             store: Target store (path, fsspec URL, or zarr.Store).
             compute: `True` (default) writes immediately; `False`
-                returns a :class:`dask.delayed.Delayed`. For an ``append_dim``
+                returns a :class:`dask.delayed.Delayed`. For an `append_dim`
                 write the deferred task streams the region write on the
                 synchronous scheduler internally, so the returned `Delayed` is
                 safe to compute under any scheduler (threaded / distributed)
                 without a nested-compute deadlock.
-            mode: Zarr open mode. ``"w"`` (default) writes a fresh cube;
-                ``"a"`` is only valid together with ``append_dim`` or ``region``
-                (incremental writes — see those args). ``mode="a"`` on its own
-                raises ``ValueError``.
+            mode: Zarr open mode. `"w"` (default) writes a fresh cube;
+                `"a"` is only valid together with `append_dim` or `region`
+                (incremental writes — see those args). `mode="a"` on its own
+                raises `ValueError`.
             storage_options: Optional dict forwarded to
                 :func:`fsspec.get_mapper` for cloud stores.
             compressor: Zarr codec(s) for the `data` array. `"auto"` (default)
@@ -3925,10 +4217,15 @@ class DatasetCollection(CFHistoryMixin):
             on `compute=False`.
 
         Note:
-            Unlike :meth:`to_netcdf`, this writer does not emit a ``time``
-            coordinate — only ``time_length`` as an attribute. A collection's
+            Unlike :meth:`to_netcdf`, this writer does not emit a `time`
+            coordinate — only `time_length` as an attribute. A collection's
             :attr:`time` (calendar) axis is therefore not carried into the Zarr
             store; use :meth:`to_netcdf` when the calendar axis must round-trip.
+
+            The store holds the cells in physical units, and declares the no-data number
+            that the first file stores. The gaps of a packed file, and of a file that
+            declares another number, do not match it, so the reductions of a collection
+            from :meth:`from_zarr` count them as data. Reduce such files themselves.
 
         Raises:
             OptionalPackageDoesNotExist: When the pyramids-lazy backend is not
@@ -4482,7 +4779,7 @@ class DatasetCollection(CFHistoryMixin):
         *,
         glob: str = _DEFAULT_GLOB,
         date_format: str | None = None,
-        date_regex: str = r"\d{4}.\d{2}.\d{2}",
+        date_regex: str | None = None,
         order_regex: str | None = None,
         start: datetime | int | None = None,
         end: datetime | int | None = None,
@@ -4525,9 +4822,13 @@ class DatasetCollection(CFHistoryMixin):
                 the file names, e.g. `"%Y.%m.%d"`. When given, the timesteps are
                 sorted by that date and it becomes the time axis. `None` (default)
                 keeps the files in their given order with no time axis.
-            date_regex: Where the date sits in each file name. Default
-                `r"\d{4}.\d{2}.\d{2}"` matches `1979.01.02` / `1979-01-02` /
-                `1979_01_02` (`.` is any separator). Only used with `date_format`.
+            date_regex: Where the date sits in each file name. Only used with
+                `date_format`. `None` (default) takes the first text that has the
+                form of `date_format` and is not a part of a longer number, so
+                `"%Y%m%d%H%M%S"` reads `rain_20221105120000.tif`. Two forms are also
+                read from a longer number: ten digits, such as `"%Y%m%d%H"`, and
+                `"%Y-%m-%d"` with any separator. Pass a pattern for another date in a
+                longer number, and for a format with names such as `"%d%b%Y"`.
             order_regex: Numeric-order mode (mutually exclusive with `date_format`).
                 When given, an **integer** is parsed from each file *name* with this
                 regex, the timesteps are sorted ascending by it, and those integers
@@ -4559,7 +4860,8 @@ class DatasetCollection(CFHistoryMixin):
                 file, or `start` / `end` exclude every file.
             ValueError: `files` is an empty list; `date_format` and `order_regex`
                 are both given; `start` / `end` given with neither; or the
-                `date_regex` / `order_regex` matches no key in a file name.
+                `date_format` / `date_regex` / `order_regex` matches no key in a
+                file name.
             AlignmentError: `validate=True` and a file's header does not match.
 
         Examples:
@@ -4577,6 +4879,23 @@ class DatasetCollection(CFHistoryMixin):
               >>> cube = DatasetCollection.from_files(  # doctest: +SKIP
               ...     "rasters", date_format="%Y.%m.%d"
               ... )
+
+              ```
+            - Read names that have a date and a time without separators:
+
+              ```python
+              >>> import os, tempfile
+              >>> import numpy as np
+              >>> from pyramids.dataset import Dataset, DatasetCollection, GeoReference
+              >>> path = os.path.join(tempfile.mkdtemp(), "rain_20221105120000.tif")
+              >>> Dataset.from_array(
+              ...     np.ones((2, 2)),
+              ...     geo_ref=GeoReference(top_left_corner=(0, 2), cell_size=1.0, epsg=4326),
+              ...     path=path,
+              ... ).close()
+              >>> cube = DatasetCollection.from_files([path], date_format="%Y%m%d%H%M%S")
+              >>> print(cube.time[0])
+              2022-11-05 12:00:00
 
               ```
             - Override the sidecar-scan default — force GDAL's per-open rescan back
@@ -4727,12 +5046,16 @@ class DatasetCollection(CFHistoryMixin):
         return resolved, scan_safe
 
     @staticmethod
-    def _parse_date(name: str, regex: str, fmt: str) -> datetime:
-        """Return the date in ``name`` — the ``regex`` match parsed with ``fmt``."""
-        match = re.search(regex, name)
-        if match is None:
-            raise ValueError(f"date pattern {regex!r} matched no date in {name!r}")
-        return datetime.strptime(match.group(), fmt)
+    def _parse_date(name: str, regex: str | None, fmt: str) -> datetime:
+        """Return the date in `name`: the `regex` match, or the text of the form of `fmt`."""
+        if regex is None:
+            text = _date_text(name, fmt)
+        else:
+            match = re.search(regex, name)
+            if match is None:
+                raise ValueError(f"date pattern {regex!r} matched no date in {name!r}")
+            text = match.group()
+        return datetime.strptime(text, fmt)
 
     @staticmethod
     def _parse_number(name: str, regex: str) -> int:
