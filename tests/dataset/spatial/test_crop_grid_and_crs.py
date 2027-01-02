@@ -2,7 +2,8 @@
 
 `crop(touch=False)` keeps the whole cells inside the bounding box of the polygon, whichever row a
 file stores first, and refuses a polygon that holds none (#2157, #2158). A raster without a CRS
-has none after a crop either (#2156).
+has none after a crop either (#2156). A mask without a CRS is in the CRS of the raster (#2177), and
+a crop cuts only its border, so every cell keeps its place (#2173).
 """
 
 from __future__ import annotations
@@ -294,3 +295,119 @@ class TestWithoutCRS:
         collection = DatasetCollection.from_dataset(_raster(epsg=epsg), 2)
         collection.values = np.stack([VALUES, VALUES])
         assert collection.crop(mask).base.epsg == epsg
+
+
+class TestCellsKeepTheirPlace:
+    """A crop cuts its border only. A row or column without data inside it stays (#2173)."""
+
+    SAMPLE = "tests/data/netcdf/cf__7v__1d3-2d3-3d1__y-asc.nc"
+
+    @staticmethod
+    def _placed(south_up=False, bands=1, empty_rows=(), empty_columns=()):
+        """Twelve by eight cells of 1 x 1 that each hold `100 * y + x` of their centre."""
+        y, x = np.meshgrid(np.arange(11.5, 0, -1), np.arange(0.5, 8), indexing="ij")
+        values = 100 * y + x
+        values[list(empty_rows), :] = -9999.0
+        values[:, list(empty_columns)] = -9999.0
+        grid = (0.0, 1.0, 0.0, 12.0, 0.0, -1.0)
+        if south_up:
+            grid, values = (0.0, 1.0, 0.0, 0.0, 0.0, 1.0), values[::-1]
+        if bands > 1:
+            values = np.stack([values] * bands)
+        reference = GeoReference(geo=grid, epsg=4326)
+        return Dataset.from_array(values, geo_ref=reference, no_data_value=-9999.0)
+
+    @staticmethod
+    def _misplaced(cropped):
+        """How many cells with data hold the value of another place."""
+        y, x = np.meshgrid(cropped.y, cropped.x, indexing="ij")
+        values = cropped.io.read_array(squeeze=False)
+        return int(((values != -9999.0) & (values != 100 * y + x)).sum())
+
+    @pytest.mark.parametrize("south_up", [False, True], ids=["north-up", "south-up"])
+    @pytest.mark.parametrize("bands", [1, 3])
+    def test_a_mask_of_two_fields(self, south_up, bands):
+        """The rows between the fields were removed, and the southern field moved up."""
+        fields = _mask(box(0, 8, 8, 11), box(0, 1, 8, 4))
+        cropped = self._placed(south_up, bands).spatial.crop(fields)
+        assert cropped.shape == (bands, 10, 8)
+        assert cropped.total_bounds.tolist() == [0.0, 1.0, 8.0, 11.0]
+        assert self._misplaced(cropped) == 0
+        assert (
+            int((cropped.io.read_array(squeeze=False) == -9999.0).sum())
+            == bands * 4 * 8
+        )
+
+    def test_fields_side_by_side(self):
+        """The same for the columns between them."""
+        fields = _mask(box(0, 2, 3, 10), box(5, 2, 8, 10))
+        cropped = self._placed().spatial.crop(fields)
+        assert cropped.shape == (1, 8, 8)
+        assert self._misplaced(cropped) == 0
+
+    @pytest.mark.parametrize("south_up", [False, True], ids=["north-up", "south-up"])
+    def test_a_box_over_rows_and_columns_without_data(self, south_up):
+        """Gaps of the data itself, such as land in a file of the sea."""
+        raster = self._placed(south_up, empty_rows=(5, 6), empty_columns=(3,))
+        cropped = raster.spatial.crop(bbox=(1, 3, 7, 9), epsg=4326)
+        assert cropped.shape == (1, 6, 6)
+        assert cropped.total_bounds.tolist() == [1.0, 3.0, 7.0, 9.0]
+        assert self._misplaced(cropped) == 0
+
+    def test_a_raster_mask(self):
+        """The third kind of mask is trimmed by the same code."""
+        marks = np.full((12, 8), -9999.0)
+        marks[[1, 2, 9, 10], 1:7] = 1.0
+        reference = GeoReference(geo=(0.0, 1.0, 0.0, 12.0, 0.0, -1.0), epsg=4326)
+        mask = Dataset.from_array(marks, geo_ref=reference, no_data_value=-9999.0)
+        cropped = self._placed().spatial.crop(mask)
+        assert cropped.shape == (1, 10, 6)
+        assert self._misplaced(cropped) == 0
+
+    def test_a_row_stays_when_it_is_a_gap_in_every_band_only_inside(self):
+        """Bands may have their gaps in other rows. The border is what all of them lack."""
+        values = np.stack([self._placed().io.read_array()] * 2)
+        values[0, [0, 5], :] = -9999.0
+        values[1, [0, 5, 11], :] = -9999.0
+        reference = GeoReference(geo=(0.0, 1.0, 0.0, 12.0, 0.0, -1.0), epsg=4326)
+        raster = Dataset.from_array(values, geo_ref=reference, no_data_value=-9999.0)
+        cropped = raster.spatial.crop(bbox=(0, 0, 8, 12), epsg=4326)
+        assert cropped.shape == (2, 11, 8)
+        assert cropped.total_bounds.tolist() == [0.0, 0.0, 8.0, 11.0]
+        assert self._misplaced(cropped) == 0
+
+    def test_the_border_is_still_cut_off(self):
+        """Rows and columns without data at the edge of the crop go, as before."""
+        raster = self._placed(empty_rows=(0, 1, 11), empty_columns=(0, 7))
+        cropped = raster.spatial.crop(bbox=(0, 0, 8, 12), epsg=4326)
+        assert cropped.shape == (1, 9, 6)
+        assert cropped.total_bounds.tolist() == [1.0, 1.0, 7.0, 10.0]
+        assert self._misplaced(cropped) == 0
+
+    def test_a_netcdf_variable_and_store(self):
+        """Both crop their rasters with the same code."""
+        reference = GeoReference(geo=(0.0, 1.0, 0.0, 12.0, 0.0, -1.0), epsg=4326)
+        values = self._placed().io.read_array()
+        store = NetCDF.from_array(
+            values, geo_ref=reference, variable_name="t", no_data_value=-9999.0
+        )
+        fields = _mask(box(0, 8, 8, 11), box(0, 1, 8, 4))
+        for cropped in (
+            store.crop(fields).get_variable("t"),
+            store.get_variable("t").crop(fields),
+        ):
+            assert cropped.shape == (1, 10, 8)
+            assert self._misplaced(cropped) == 0
+
+    def test_a_sample_file_with_land(self):
+        """Sea surface temperature has no data over land: 2,350 of 3,750 cells were misplaced."""
+        store = NetCDF.read_file(self.SAMPLE)
+        source = store.get_variable("tos")
+        cropped = store.crop(bbox=[20, -40, 120, 40], epsg=4326).get_variable("tos")
+        rows = [int(np.argmin(np.abs(np.asarray(source.y) - y))) for y in cropped.y]
+        columns = [int(np.argmin(np.abs(np.asarray(source.x) - x))) for x in cropped.x]
+        expected = np.ma.filled(source.io.read_array(masked=True)[0], -1.0)
+        found = np.ma.filled(cropped.io.read_array(masked=True)[0], -1.0)
+        assert cropped.rows == 80
+        assert cropped.total_bounds.tolist() == [20.0, -40.0, 120.0, 40.0]
+        assert int((expected[np.ix_(rows, columns)] != found).sum()) == 0

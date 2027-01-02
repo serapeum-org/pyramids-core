@@ -245,6 +245,13 @@ without resampling. A rotated raster beside north-up ones used to be left out of
 and is now resampled onto their grid. Check a mosaic that was built from such a mix: it was missing data
 ([#2009](https://github.com/serapeum-org/pyramids-core/issues/2009)).
 
+**A crop keeps every cell in its place.** `spatial.crop`, and the crop of a NetCDF store and of a `DatasetCollection`,
+removed every row and column without data, also in the middle of the result. The cells behind such a gap then had the
+coordinates of other cells, without an error. It happened with a mask of several parts, such as two fields, and over
+gaps of the data itself, such as land in a file of the sea. Only the border without data is cut off now, so such a crop
+has more rows or columns than before, and each cell is where its value belongs. Make these crops again
+([#2173](https://github.com/serapeum-org/pyramids-core/issues/2173)).
+
 **A mask without a CRS is read in the CRS of the raster.** `spatial.crop(mask)`, the crop of a NetCDF store and of a
 `DatasetCollection`, and `vector.to_geodataframe(mask=...)` took the coordinates of such a mask for longitude and
 latitude. On a raster in metres that stopped with `Cutline transformation failed`, or found no cell. A mask in

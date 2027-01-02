@@ -2340,7 +2340,7 @@ class _Spatial(_Engine["Dataset"]):
         keeps the same cells; only a user-supplied polygon `mask=` keeps GDAL's
         centre-containment default. The windowed read is passed through the same
         :meth:`_correct_wrap_cutline_error` trim, so an all-no-data crop raises the
-        same "no valid pixels" error and interior all-no-data rows/cols drop the
+        same "no valid pixels" error and an all-no-data border is cut off the
         same way.
 
         Eligibility (returns `None` to fall back to the warp path otherwise):
@@ -2419,8 +2419,8 @@ class _Spatial(_Engine["Dataset"]):
                 # carries it onto the trimmed result (a custom CRS with no EPSG survives).
                 dst.crs = source_crs
                 carry_packing(self._ds.raster, dst.raster)
-                # Same trim the warp path applies with touch=True: drop all-no-data
-                # rows/cols and raise "no valid pixels" when the whole window is
+                # Same trim the warp path applies with touch=True: cut the all-no-data
+                # border off and raise "no valid pixels" when the whole window is
                 # no-data. The read above covered only the AOI, so this stays off the
                 # full source.
                 result = _Spatial._correct_wrap_cutline_error(dst)
@@ -2450,8 +2450,8 @@ class _Spatial(_Engine["Dataset"]):
                 rotated-grid fallback matches the windowed fast path's overlap semantics, and by
                 `all_touched=True`. Defaults to False, GDAL's own rule. Ignored when `touch` is False.
             for_rows (bool):
-                Crop for a table, which drops the gaps itself. The result is not trimmed, because that moves the
-                cells behind an empty row or column. When a band declares no no-data value, all bands become `float64`
+                Crop for a table, which drops the gaps itself, so the result is not trimmed. When a band declares
+                no no-data value, all bands become `float64`
                 with `NaN` outside. When the polygon holds no centre the result is all gaps, where the crop otherwise
                 raises. Needs `touch=True`.
 
@@ -2694,10 +2694,10 @@ class _Spatial(_Engine["Dataset"]):
         crop path) keeps the source grid and fills the cells outside the
         cutline with the no-data value, producing a frame of fully-nodata
         rows and columns around the real data. This rebuilds the dataset
-        from the array with those rows/columns removed and the
-        geotransform shifted to the new top-left corner. An all-nodata row
-        or column between two parts of the data is removed too, so the cells
-        behind it move. A crop that is made for a table is not trimmed.
+        from the array with that border removed and the geotransform
+        shifted to the new top-left corner. An all-nodata row or column
+        between two parts of the data stays, so every cell keeps its place
+        (#2173). A crop that is made for a table is not trimmed.
 
         The output CRS is copied from the source **WKT** (`src.crs`)
         rather than round-tripped through `src.epsg`: a custom CRS with
@@ -2709,13 +2709,13 @@ class _Spatial(_Engine["Dataset"]):
         Args:
             src (Dataset): Result of the cutline warp, expected to carry a
                 fully-nodata border. The no-data value of each band marks
-                its gaps, and a row or column goes when it is a gap in
-                every band. The backing array must be 2D (single band) or
-                3D (band, row, col).
+                its gaps, and a row or column of the border goes when it
+                is a gap in every band. The backing array must be 2D
+                (single band) or 3D (band, row, col).
 
         Returns:
-            Dataset: A new in-memory dataset with the all-nodata
-            rows/columns removed, the geotransform shifted to the trimmed
+            Dataset: A new in-memory dataset without the all-nodata
+            border, with the geotransform shifted to the trimmed
             top-left corner, and the no-data value and band count preserved.
             The CRS is that of the source, and there is none when the source has none.
 
@@ -2730,7 +2730,7 @@ class _Spatial(_Engine["Dataset"]):
         References:
             https://github.com/serapeum-org/pyramids-core/issues/74
         """
-        # `unpack=False`: the trim deletes whole rows and columns and writes the rest
+        # `unpack=False`: the trim cuts whole rows and columns off and writes the rest
         # back untouched, so it moves stored counts -- and the sentinel it matches them
         # against is a stored value too, which a physical read would never equal.
         # `carry_packing` hands the recipe to the rebuilt raster below.
@@ -2739,31 +2739,21 @@ class _Spatial(_Engine["Dataset"]):
         big_array = src._read_array(unpack=False, squeeze=True)
         declared = src.no_data_value
         no_data_mask = _Spatial._gaps_in(big_array, declared)
-        # Find rows and columns to be removed
-        if big_array.ndim == 2:
-            rows_to_remove = np.all(no_data_mask, axis=1)
-            cols_to_remove = np.all(no_data_mask, axis=0)
-            # Use boolean indexing to remove rows and columns
-            small_array = big_array[~rows_to_remove][:, ~cols_to_remove]
-        elif big_array.ndim == 3:
-            rows_to_remove = np.all(no_data_mask, axis=(0, 2))
-            cols_to_remove = np.all(no_data_mask, axis=(0, 1))
-            # Use boolean indexing to remove rows and columns
-            # first remove the rows then the columns
-            small_array = big_array[:, ~rows_to_remove, :]
-            small_array = small_array[:, :, ~cols_to_remove]
-            n_rows = np.count_nonzero(~rows_to_remove)
-            n_cols = np.count_nonzero(~cols_to_remove)
-            small_array = small_array.reshape((src.band_count, n_rows, n_cols))
-        else:
+        if big_array.ndim not in (2, 3):
             raise ValueError("Array must be 2D or 3D")
-
-        valid_rows = np.nonzero(~rows_to_remove)[0]
-        valid_cols = np.nonzero(~cols_to_remove)[0]
+        # A row or column is empty when it is a gap in every band.
+        bands = (0,) if big_array.ndim == 3 else ()
+        valid_rows = np.nonzero(~np.all(no_data_mask, axis=(*bands, -1)))[0]
+        valid_cols = np.nonzero(~np.all(no_data_mask, axis=(*bands, -2)))[0]
         if valid_rows.size == 0 or valid_cols.size == 0:
             raise ValueError(_NO_DATA_KEPT)
         x_ind = valid_rows[0]
         y_ind = valid_cols[0]
+        # Only the border goes. An empty row or column between two parts of the data
+        # stays, or the cells behind it get the coordinates of other cells.
+        small_array = big_array[
+            ..., x_ind : valid_rows[-1] + 1, y_ind : valid_cols[-1] + 1
+        ]
         # Use the source's separate X/Y pixel sizes (gt[1], gt[5]) rather than a single cell_size, so
         # a non-square grid (e.g. 2° lon, 1° lat) keeps its true latitude spacing. Identical to the
         # old cell_size form on square grids (gt[1] == -gt[5] == cell_size).

@@ -59,7 +59,8 @@ double that a value beyond `2**53` does not survive.
 Two consequences worth knowing before you index against a result:
 
 - the output can be **smaller** than the mask's extent, because rows and columns lying entirely outside it are
-  trimmed once the result declares a sentinel the trim recognises;
+  trimmed once the result declares a sentinel the trim recognises. Only that border goes: a row or column without
+  data between two parts of the data stays, so every cell keeps its place;
 - `crop` raises `NoDataValueError` when a band holds every candidate sentinel and no value is free to mark a
   cell as absent. It does **not** derive from `ValueError`.
 

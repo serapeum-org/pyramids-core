@@ -539,7 +539,10 @@ class TestCarryableAuxNames:
             for name in names
         }
 
-        assert sizes["tos"][1] == 75, f"the crop should reshape tos: {sizes['tos']}"
+        # 80 rows of one degree from -40 to 40. The five from 26.5 to 30.5 north are land
+        # between these longitudes, so they hold no data. They lie between two parts of
+        # the sea, and stay.
+        assert sizes["tos"][1] == 80, f"the crop should reshape tos: {sizes['tos']}"
         assert sizes["lat_bnds"] == [170, 2], (
             f"the bounds array is carried verbatim, on the source axis: {sizes}"
         )
