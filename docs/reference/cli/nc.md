@@ -210,7 +210,8 @@ pyramids nc groups [-h] [--json] file
 summarize a NetCDF file
 
 `bounds` is the box around the variables, as `[minx, miny, maxx, maxy]` in the units of the CRS. It is `None`, or `null`
-with `--json`, when the file has no variable with values that its coordinates place on the map.
+with `--json`, when no variable with values can be placed on the map: the file has no grid, or the grid has no
+coordinates, or it has 2-D coordinates but no CRS, as a WRF file.
 
 ```text
 pyramids nc info [-h] [--json | --full] file

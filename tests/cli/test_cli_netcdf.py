@@ -320,7 +320,7 @@ class TestNcInfo:
         assert bounds == pytest.approx([-94.3074, 27.4383, -87.7326, 30.8688], abs=1e-4)
 
     def test_no_bounds_for_a_box_in_cell_numbers(self, capsys):
-        """Nothing places the 73 x 60 cells of this WRF file on the map."""
+        """This WRF file has no CRS, so its 73 x 60 cells cannot be placed on the map."""
         path = _DATA / "none__17v__1d1-2d5-3d6-4d5__stag-str.nc"
         assert self._bounds(capsys, path) is None
 

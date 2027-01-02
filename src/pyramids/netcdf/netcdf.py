@@ -7495,10 +7495,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         `total_bounds` cannot answer this for a store: a store has no raster of its own, and
         its `rows` and `columns` are a placeholder of 512 x 512 cells.
 
-        The box of a variable that nothing places is in cell numbers, as in a WRF file, so it
-        does not count. Nor does a wave spectrum: its frequencies and directions are
-        coordinates, but not places. So a variable whose axes are not recognised as a grid
-        counts only when it has 2-D coordinates, as in a ROMS file.
+        The box of a variable that cannot be placed is in cell numbers, so it does not count.
+        That is so in a WRF file, which has 2-D coordinates but no CRS. Nor does a wave
+        spectrum count: its frequencies and directions are coordinates, but not places. So a
+        variable whose axes are not recognised as a grid counts only when it has 2-D
+        coordinates, as in a ROMS file.
 
         Returns:
             list[float] | None: `[minx, miny, maxx, maxy]`, in the units of the CRS. `None`
