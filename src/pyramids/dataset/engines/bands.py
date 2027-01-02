@@ -729,7 +729,9 @@ class _Bands(_Engine["Dataset"]):
 
         indices = self._resolve_band_selectors(bands)
         options = gdal.TranslateOptions(
-            bandList=indices, format="VRT" if lazy else "MEM"
+            bandList=indices,
+            format="VRT" if lazy else "MEM",
+            outputSRS=self._undeclared_crs() or None,
         )
         out = gdal.Translate("", self._ds.raster, options=options)
         if not lazy:

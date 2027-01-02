@@ -1259,9 +1259,14 @@ class Dataset(RasterBase):
         """Internal crop (`NetCDFBase` overrides for multidim/curvilinear grids)."""
         return self.spatial.crop(*args, **kwargs)
 
-    def _crop_touched(self, mask):
-        """Internal crop to every cell a polygon overlaps (`NetCDFBase` overrides it for curvilinear grids)."""
-        return self.spatial.crop(mask, all_touched=True)
+    def _crop_for_rows(self, mask, touch):
+        """Internal crop for a table, in which every cell that a polygon leaves out is a gap.
+
+        `NetCDFBase` overrides it for curvilinear grids. See `_Spatial._crop_with_polygon_warp`.
+        """
+        return self.spatial._crop_with_polygon_warp(
+            mask, cutline_all_touched=touch, for_rows=True
+        )
 
     def _to_crs(self, *args, **kwargs):
         """Internal reproject (`NetCDFBase` overrides to materialize a multidim view)."""

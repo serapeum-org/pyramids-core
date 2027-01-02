@@ -334,3 +334,14 @@ class TestProbeWindowsPlugins:
         assert "GDAL_DATA" not in os.environ, "GDAL_DATA set from a plugins-less tree"
         assert "PROJ_LIB" not in os.environ, "PROJ_LIB set from a plugins-less tree"
         assert os.environ["PATH"] == "/pre", "PATH mutated by a plugins-less tree"
+
+
+@pytest.mark.parametrize(
+    "text", ["- a\n- b\n", "hello\n", ""], ids=["list", "text", "empty"]
+)
+def test_a_config_file_without_settings_is_named(tmp_path, text):
+    """It failed later on, with an `AttributeError` that did not name the file (#2162)."""
+    path = tmp_path / "broken.yaml"
+    path.write_text(text)
+    with pytest.raises(ValueError, match="broken.yaml"):
+        Config(config_file=str(path))

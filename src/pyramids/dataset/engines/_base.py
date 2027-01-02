@@ -15,6 +15,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
+from pyramids.base.crs import sr_from_epsg
+
 if TYPE_CHECKING:
     from pyramids.dataset.abstract_dataset import RasterBase
 
@@ -75,6 +77,22 @@ class _Engine(Generic[_DatasetT]):
     def __init__(self, ds: _DatasetT) -> None:
         # Stored exactly as given: the dataset itself, or a plugin accessor's proxy to it.
         self._ds = ds
+
+    def _undeclared_crs(self) -> str:
+        """The CRS that the dataset knows but its raster does not declare.
+
+        A NetCDF variable can take its CRS from its axes, or from `set_crs`, and its raster
+        does not always keep it. A result that GDAL builds from that raster alone loses it.
+
+        Returns:
+            str: The CRS as WKT; empty when the raster declares one, or when there is none.
+        """
+        wkt = ""
+        if not self._ds.raster.GetProjection():
+            wkt = self._ds.crs or ""
+            if not wkt and self._ds.epsg:
+                wkt = sr_from_epsg(self._ds.epsg).ExportToWkt()
+        return wkt
 
     def __reduce__(self) -> tuple[Any, tuple]:
         return (_recreate_placeholder, ())

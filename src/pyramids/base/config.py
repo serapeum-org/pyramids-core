@@ -59,7 +59,7 @@ import sys
 import threading
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import yaml
 from osgeo import gdal, ogr
@@ -620,6 +620,7 @@ class Config:
         Raises:
             FileNotFoundError: If the configuration file is not found.
             yaml.YAMLError: If the YAML cannot be parsed.
+            ValueError: If the file holds anything else than a mapping, or nothing.
 
         Examples:
             - Load settings and verify the result is a dictionary
@@ -640,7 +641,13 @@ class Config:
         """
         config_file = Path(root_path[0]) / "base/data" / self.config_file
         with open(config_file) as file:
-            return cast("dict[str, Any]", yaml.safe_load(file))
+            settings = yaml.safe_load(file)
+        if not isinstance(settings, dict):
+            raise ValueError(
+                f"the configuration file {str(config_file)!r} holds no settings: it has to be "
+                f"a YAML mapping, and is {type(settings).__name__}"
+            )
+        return settings
 
     def initialize_gdal(self):
         """Initialize GDAL/OGR options and register drivers.

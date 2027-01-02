@@ -275,7 +275,9 @@ class _Selection(_Engine["NetCDFBase"]):
             ValueError: Both `mask` and `bbox` were supplied, or
                 `chunks` was given on a root container or a rectilinear
                 crop. Also, `all_touched=True` was given with `touch=False`,
-                with a raster mask or on a curvilinear grid.
+                with a raster mask or on a curvilinear grid, or
+                `touch=False` with a polygon whose bounding box holds no
+                whole cell.
             TypeError: Neither `mask` nor `bbox` was supplied.
 
         Examples:
@@ -640,6 +642,7 @@ class _Selection(_Engine["NetCDFBase"]):
         chunks: Any = None,
         *,
         all_touched: bool = False,
+        for_rows: bool = False,
     ) -> NetCDFBase:
         """Crop a single variable/subset, routing curvilinear grids to the 2-D coordinate masker.
 
@@ -661,6 +664,8 @@ class _Selection(_Engine["NetCDFBase"]):
             chunks: Lazy-read chunking, valid only on the curvilinear path; see :meth:`crop`.
             all_touched: Keep every cell a polygon overlaps rather than those whose centre it
                 holds. No effect on a curvilinear grid.
+            for_rows: Crop for a table, as `_Spatial._crop_with_polygon_warp` does. No effect
+                on a curvilinear grid.
 
         Returns:
             NetCDFBase: The cropped variable subset.
@@ -694,9 +699,14 @@ class _Selection(_Engine["NetCDFBase"]):
                 source = nc
             # `nc.spatial.crop` is the base Dataset affine crop — exactly what the
             # NetCDFBase.crop override reached via `super().crop(...)`, bypassing this engine.
-            cropped = source.spatial.crop(
-                mask=mask, touch=touch, all_touched=all_touched
-            )
+            if for_rows:
+                cropped = source.spatial._crop_with_polygon_warp(
+                    mask, cutline_all_touched=all_touched, for_rows=True
+                )
+            else:
+                cropped = source.spatial.crop(
+                    mask=mask, touch=touch, all_touched=all_touched
+                )
             result = nc._preserve_netcdf_metadata(cropped)
         return result
 

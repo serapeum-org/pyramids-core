@@ -6222,9 +6222,8 @@ class DatasetCollection(CFHistoryMixin):
                 sticks out of the bounding box of the polygon. To keep the
                 cells that the polygon only touches, pass
                 `all_touched=True`. With a `bbox`, `True` keeps every cell
-                that the box overlaps already. On a south-up raster `False` cuts the
-                columns only, and gives cells that are not square another
-                size. A raster mask takes no notice of it. Default is True.
+                that the box overlaps already. A raster mask takes no notice
+                of it. Default is True.
             bbox (Bbox | list[float] | None, keyword-only):
                 `(west, south, east, north)` quadruple in the CRS named by
                 `epsg`. Every cell that the box overlaps is kept, as in the
@@ -6256,7 +6255,9 @@ class DatasetCollection(CFHistoryMixin):
 
         Raises:
             ValueError: Both `mask` and `bbox` are given, or `all_touched=True`
-                is given with `touch=False` or with a raster `mask`.
+                is given with `touch=False` or with a raster `mask`. Also,
+                `touch=False` with a polygon whose bounding box holds no
+                whole cell.
             TypeError: Neither `mask` nor `bbox` is given.
 
         Examples:

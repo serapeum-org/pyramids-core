@@ -10,6 +10,7 @@ import pytest
 from geopandas.geodataframe import GeoDataFrame
 from osgeo import gdal
 from pandas import DataFrame
+from shapely import union_all
 from shapely.geometry import MultiPoint, Point, Polygon, box
 
 from pyramids.base.georeference import GeoReference
@@ -364,18 +365,15 @@ class TestToFeatureCollection:
             )
 
     class TestWithMask:
+        CENTRED = [row * 14 + column for row in range(4) for column in range(1, 5)]
+        """The cells of the upper left corner whose centre lies in either polygon."""
+
         def test_polygon_entirely_inside_raster(
             self,
             raster_1band_coello_gdal_dataset: Dataset,
             polygon_corner_coello_gdf: GeoDataFrame,
-            rasterized_mask_values: np.ndarray,
         ):
-            """the input mask vector is given as geodataframe.
-
-            Parameters
-            ----------
-            rasterized_mask_values: array for comparison
-            """
+            """The input mask vector is given as geodataframe."""
             dataset = Dataset(raster_1band_coello_gdal_dataset)
             gdf = dataset.vector.to_geodataframe(
                 mask=polygon_corner_coello_gdf, geometry="Point", touch=False
@@ -386,11 +384,11 @@ class TestToFeatureCollection:
             )
             assert isinstance(gdf, GeoDataFrame)
             assert isinstance(poly_gdf, GeoDataFrame)
-            assert np.array_equal(gdf["Band_1"].values, rasterized_mask_values), (
+            assert np.array_equal(gdf["Band_1"].values, self.CENTRED), (
                 "the extracted values in the dataframe does not equal the real values in the array"
             )
             assert all(gdf["geometry"].geom_type == "Point")
-            assert np.array_equal(poly_gdf["Band_1"].values, rasterized_mask_values), (
+            assert np.array_equal(poly_gdf["Band_1"].values, self.CENTRED), (
                 "the extracted values in the dataframe does not equal the real values in the array"
             )
             assert all(poly_gdf["geometry"].geom_type == "Polygon")
@@ -399,15 +397,9 @@ class TestToFeatureCollection:
             self,
             raster_1band_coello_gdal_dataset: Dataset,
             polygon_corner_coello_gdf: GeoDataFrame,
-            rasterized_mask_values: np.ndarray,
             coello_irregular_polygon_gdf,
         ):
-            """the input mask vector is given as geodataframe.
-
-            Parameters
-            ----------
-            rasterized_mask_values: array for comparison
-            """
+            """The input mask vector is given as geodataframe."""
             dataset = Dataset(raster_1band_coello_gdal_dataset)
             gdf = dataset.vector.to_geodataframe(
                 mask=coello_irregular_polygon_gdf, geometry="Point", touch=False
@@ -417,14 +409,14 @@ class TestToFeatureCollection:
             )
             assert isinstance(gdf, GeoDataFrame)
             assert isinstance(poly_gdf, GeoDataFrame)
-            assert np.array_equal(gdf["Band_1"].values, rasterized_mask_values), (
+            assert np.array_equal(gdf["Band_1"].values, self.CENTRED), (
                 "the extracted values in the dataframe "
                 "does not "
                 "equa the real "
                 "values in the array"
             )
             assert all(gdf["geometry"].geom_type == "Point")
-            assert np.array_equal(poly_gdf["Band_1"].values, rasterized_mask_values), (
+            assert np.array_equal(poly_gdf["Band_1"].values, self.CENTRED), (
                 "the extracted values in the dataframe "
                 "does not "
                 "equa the real "
@@ -1103,6 +1095,172 @@ class TestMaskTouch:
         assert sorted(touched.iloc[:, 0]) == [5, 6, 7, 9, 10, 11, 13, 14, 15]
         centred = vector.to_geodataframe(mask=mask, touch=False)
         assert centred.iloc[:, 0].tolist() == [10.0]
+
+    @pytest.mark.parametrize("source", ["raster", "cube"])
+    @pytest.mark.parametrize(
+        "bounds, rows",
+        [
+            ((1.2, 1.2, 1.8, 1.8), [10]),
+            ((1.2, 0.2, 1.8, 2.8), [6, 10, 14]),
+            ((0.2, 0.2, 2.8, 2.8), [5, 6, 7, 9, 10, 11, 13, 14, 15]),
+            ((0.6, 0.6, 1.4, 1.4), []),
+            ((9.0, 9.0, 9.9, 9.9), []),
+        ],
+        ids=["inside one cell", "narrow", "wide", "across a corner", "outside"],
+    )
+    def test_only_the_centre_counts(self, source, bounds, rows):
+        """`touch=False` takes a cell that sticks out of the mask, if its centre is inside."""
+        mask = GeoDataFrame(geometry=[box(*bounds)], crs=4326)
+        found = self._sources()[source].vector.to_geodataframe(mask=mask, touch=False)
+        assert found.iloc[:, 0].tolist() == rows
+
+    @pytest.mark.parametrize("source", ["north-up", "south-up", "cube"])
+    @pytest.mark.parametrize("kind", ["uint8", "float32"])
+    @pytest.mark.parametrize("touch", [True, False])
+    def test_a_raster_without_a_no_data_value(self, source, kind, touch):
+        """Each cell that the mask left out became a row of zeros. All 256 bytes are in use."""
+        values = np.arange(256).reshape(16, 16).astype(kind)
+        grid = (0.0, 1.0, 0.0, 16.0, 0.0, -1.0)
+        if source == "south-up":
+            grid, values = (0.0, 1.0, 0.0, 0.0, 0.0, 1.0), values[::-1]
+        options = {"geo_ref": GeoReference(geo=grid, epsg=4326), "no_data_value": None}
+        if source == "cube":
+            cube = NetCDFBase.from_array(values, variable_name="v", **options)
+            dataset = cube.get_variable("v")
+        else:
+            dataset = Dataset.from_array(values, **options)
+        triangle = Polygon([(2.3, 2.3), (9.4, 2.3), (2.3, 9.4)])
+        inside = [
+            16.0 * row + column
+            for row in range(16)
+            for column in range(16)
+            if (
+                box(column, 15 - row, column + 1, 16 - row).intersects(triangle)
+                if touch
+                else Point(column + 0.5, 15.5 - row).within(triangle)
+            )
+        ]
+        mask = GeoDataFrame(geometry=[triangle], crs=4326)
+        table = dataset.vector.to_geodataframe(mask=mask, touch=touch)
+        assert sorted(table.iloc[:, 0]) == inside
+        outlines = dataset.vector.to_geodataframe(mask=mask, touch=touch, values=False)
+        assert len(outlines) == len(inside)
+
+    @pytest.mark.parametrize("source", ["north-up", "south-up", "cube"])
+    @pytest.mark.parametrize("no_data", [-9999.0, None])
+    @pytest.mark.parametrize("touch", [True, False])
+    @pytest.mark.parametrize("geometry", ["point", "polygon"])
+    def test_a_gap_in_the_mask_moves_no_cell(self, source, no_data, touch, geometry):
+        """The rows and columns between two fields were cut out, and the rest moved up."""
+        values = np.arange(1.0, 145.0).reshape(12, 12)
+        grid = (0.0, 1.0, 0.0, 12.0, 0.0, -1.0)
+        if source == "south-up":
+            grid, values = (0.0, 1.0, 0.0, 0.0, 0.0, 1.0), values[::-1]
+        options = {
+            "geo_ref": GeoReference(geo=grid, epsg=4326),
+            "no_data_value": no_data,
+        }
+        if source == "cube":
+            cube = NetCDFBase.from_array(values, variable_name="v", **options)
+            dataset = cube.get_variable("v")
+        else:
+            dataset = Dataset.from_array(values, **options)
+        fields = [box(1.1, 8.1, 3.9, 10.9), box(7.1, 1.1, 9.9, 3.9)]
+        mask = GeoDataFrame(geometry=fields, crs=4326)
+        table = dataset.vector.to_geodataframe(
+            mask=mask, touch=touch, geometry=geometry
+        )
+        outlines = dataset.vector.to_geodataframe(
+            mask=mask, touch=touch, geometry=geometry, values=False
+        )
+        assert len(table) == len(outlines) == 18
+        for column in (table, outlines):
+            centres = column.geometry.centroid
+            assert centres.within(union_all(fields)).all()
+        centres = table.geometry.centroid
+        expected = (11.5 - centres.y) * 12 + centres.x + 0.5
+        assert table.iloc[:, 0].tolist() == expected.tolist()
+
+    def test_an_empty_row_in_the_data_moves_no_cell(self):
+        """The land between two seas has no temperature, and the box holds no other gap."""
+        path = "tests/data/netcdf/cf__7v__1d3-2d3-3d1__y-asc.nc"
+        cube = NetCDFBase.read_file(path).get_variable("tos").isel(time=0)
+        whole = cube.vector.to_geodataframe()
+        area = GeoDataFrame(geometry=[box(10, -40, 30, 45)], crs=4326)
+        for touch in (True, False):
+            table = cube.vector.to_geodataframe(mask=area, touch=touch)
+            both = table.merge(whole, on="geometry", suffixes=("", "_whole"))
+            assert len(both) == len(table) == 213
+            assert (both.iloc[:, 0] == both.iloc[:, 2]).all()
+
+    @pytest.mark.parametrize("touch", [True, False])
+    @pytest.mark.parametrize("no_data", [None, 999])
+    @pytest.mark.parametrize("kind", ["uint16", "int32", "float32"])
+    def test_the_bands_keep_their_names_and_types(self, touch, no_data, kind):
+        """The gaps are `NaN` on the way, which an integer cannot hold."""
+        values = np.arange(32, dtype=kind).reshape(2, 4, 4)
+        geo_ref = GeoReference(geo=(0.0, 1.0, 0.0, 4.0, 0.0, -1.0), epsg=4326)
+        raster = Dataset.from_array(values, geo_ref=geo_ref, no_data_value=no_data)
+        raster.band_names = ["red", "nir"]
+        mask = GeoDataFrame(geometry=[box(0.6, 0.6, 2.4, 2.4)], crs=4326)
+        table = raster.vector.to_geodataframe(mask=mask, touch=touch)
+        assert table.columns.tolist() == ["red", "nir", "geometry"]
+        assert table.dtypes.iloc[:2].tolist() == [np.dtype(kind)] * 2
+        assert (table["nir"] - table["red"] == 16).all()
+
+    @pytest.mark.parametrize("bands", [None, [1], [3, 2]])
+    def test_each_band_has_a_type_of_its_own(self, bands):
+        """A packed band, two plain ones, and an integer one that declares a gap."""
+        source = gdal.GetDriverByName("MEM").Create("", 4, 4, 0)
+        source.SetGeoTransform((0.0, 1.0, 0.0, 4.0, 0.0, -1.0))
+        cells = np.arange(16).reshape(4, 4)
+        for kind in (gdal.GDT_Int16, gdal.GDT_Byte, gdal.GDT_Float32, gdal.GDT_Int32):
+            source.AddBand(kind)
+            source.GetRasterBand(source.RasterCount).WriteArray(cells)
+        source.GetRasterBand(1).SetScale(0.5)
+        source.GetRasterBand(4).SetNoDataValue(9)
+        raster = Dataset(source)
+        mask = GeoDataFrame(geometry=[box(1.1, 1.1, 2.9, 2.9)])
+        table = raster.vector.to_geodataframe(mask=mask, touch=False, bands=bands)
+        whole = [
+            (np.dtype("float64"), [2.5, 3.0, 4.5, 5.0]),
+            (np.dtype("uint8"), [5, 6, 9, 10]),
+            (np.dtype("float32"), [5.0, 6.0, 9.0, 10.0]),
+            (np.dtype("float64"), [5.0, 6.0, None, 10.0]),
+        ]
+        expected = [whole[band] for band in (bands or range(4))]
+        found = [table.iloc[:, index] for index in range(len(expected))]
+        assert [column.dtype for column in found] == [kind for kind, _ in expected]
+        assert [
+            [None if np.isnan(value) else value for value in column] for column in found
+        ] == [values for _, values in expected]
+
+    def test_a_packed_band_stays_in_physical_units(self):
+        """Its values are not integers, whatever the band stores."""
+        geo_ref = GeoReference(geo=(0.0, 1.0, 0.0, 4.0, 0.0, -1.0), epsg=4326)
+        stored = np.arange(16, dtype="int16").reshape(4, 4)
+        raster = Dataset.from_array(stored, geo_ref=geo_ref, no_data_value=None)
+        raster.bands.scale = [0.5]
+        mask = GeoDataFrame(geometry=[box(0.6, 0.6, 2.4, 2.4)], crs=4326)
+        table = raster.vector.to_geodataframe(mask=mask, touch=False)
+        assert table.iloc[:, 0].tolist() == [4.5]
+
+    def test_a_mask_without_any_data(self):
+        """It is an error where the mask touches no cell that holds data, as in a crop."""
+        raster = self._sources()["raster"]
+        mask = GeoDataFrame(geometry=[box(9, 9, 10, 10)], crs=4326)
+        with pytest.raises(ValueError, match="no valid pixels"):
+            raster.vector.to_geodataframe(mask=mask)
+
+    @pytest.mark.parametrize("source", ["raster", "cube"])
+    @pytest.mark.parametrize("touch", [True, False])
+    def test_a_raster_mask_says_itself_which_cells(self, source, touch):
+        """`touch` is about polygons."""
+        marks = np.where(np.arange(16).reshape(4, 4) % 5 == 0, 1.0, -9999.0)
+        geo_ref = GeoReference(geo=(0.0, 1.0, 0.0, 4.0, 0.0, -1.0), epsg=4326)
+        mask = Dataset.from_array(marks, geo_ref=geo_ref, no_data_value=-9999.0)
+        table = self._sources()[source].vector.to_geodataframe(mask=mask, touch=touch)
+        assert table.iloc[:, 0].tolist() == [1, 6, 11, 16]
 
     def test_crop_keeps_its_own_rule(self):
         """`crop` takes a mask by the cell centres, whatever `touch` says."""

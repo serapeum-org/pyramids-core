@@ -341,6 +341,32 @@ class TestSplitPolygonAntimeridian:
         result = split_polygon_antimeridian(_crossing_ring())
         assert result.area == pytest.approx(100.0), f"Area not preserved: {result.area}"
 
+    @pytest.mark.parametrize(
+        "ring, area",
+        [
+            ([(170, 0), (-170, 10), (-170, 0), (170, 10)], 100),
+            (
+                [
+                    (170, 0),
+                    (-170, 0),
+                    (-170, 10),
+                    (180, 10),
+                    (180, 20),
+                    (180, 10),
+                    (170, 10),
+                ],
+                200,
+            ),
+        ],
+        ids=["bow tie", "spike"],
+    )
+    def test_an_invalid_polygon_keeps_its_area(self, ring, area):
+        """`buffer(0)` kept one half of a bow tie. A spike leaves no line behind (#2162)."""
+        parts = split_polygon_antimeridian(Polygon(ring))
+        assert parts.geom_type == "MultiPolygon"
+        assert parts.is_valid
+        assert parts.area == pytest.approx(area)
+
     def test_non_crossing_unchanged(self):
         """A non-crossing polygon is returned unchanged.
 

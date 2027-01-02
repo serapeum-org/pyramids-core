@@ -50,7 +50,8 @@ Two threads building a VRT each mutate `_VSIMEM_PATHS` and race `_CLEANUP_ARMED`
 and `cleanup()` empties the same list — so a test-then-mutate on it (checking
 membership, then removing) can lose the race and raise. That matters because
 `unregister_vsimem` runs from a failure handler, where a `ValueError` from the
-cleanup would replace the real build error.
+cleanup would replace the real build error. Two threads that each find no `_ROOT`
+would make two, and only the one kept here is removed at exit.
 
 It is re-entrant because `unregister_vsimem` also runs from finalizers. Garbage
 collection can start one on a thread that already holds the lock."""
@@ -74,14 +75,15 @@ def _arm_cleanup() -> None:
 def _root() -> str:
     """Return the shared process artefact root, creating it on first use."""
     global _ROOT
-    if _ROOT is None:
-        # Generic prefix: the registry started out serving the STAC readers but
-        # is now the shared scratch space for anything whose artefacts must
-        # outlive the call (zip extraction in pyramids.io among them), so the
-        # directory name should not imply a single consumer.
-        _ROOT = tempfile.mkdtemp(prefix="pyramids_scratch_")
-        _arm_cleanup()
-    return _ROOT
+    with _LOCK:
+        if _ROOT is None:
+            # Generic prefix: the registry started out serving the STAC readers but
+            # is now the shared scratch space for anything whose artefacts must
+            # outlive the call (zip extraction in pyramids.io among them), so the
+            # directory name should not imply a single consumer.
+            _ROOT = tempfile.mkdtemp(prefix="pyramids_scratch_")
+            _arm_cleanup()
+        return _ROOT
 
 
 def artifact_dir() -> str:
@@ -239,12 +241,12 @@ def cleanup() -> None:
     with _LOCK:
         pending = list(_VSIMEM_PATHS)
         _VSIMEM_PATHS.clear()
+        root, _ROOT = _ROOT, None
     while pending:
         path = pending.pop()
         try:
             gdal.Unlink(path)
         except Exception:  # noqa: BLE001  # nosec B110 - best-effort shutdown cleanup
             pass
-    if _ROOT is not None and os.path.isdir(_ROOT):
-        shutil.rmtree(_ROOT, ignore_errors=True)
-    _ROOT = None
+    if root is not None and os.path.isdir(root):
+        shutil.rmtree(root, ignore_errors=True)

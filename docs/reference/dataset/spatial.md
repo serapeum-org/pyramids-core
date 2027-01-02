@@ -37,8 +37,11 @@ ds.spatial.crop(basin)                      # the cells whose centre is in the b
 ds.spatial.crop(basin, all_touched=True)    # every cell that the basin touches
 ```
 
-`NetCDF.crop` and `DatasetCollection.crop` take it too. It cannot be combined with `touch=False`, which leaves cells
-out, or with a raster mask, which says itself which cells to keep. A `bbox` keeps every cell that it overlaps on a
+`touch=False` keeps fewer cells: of those whose centre the polygon holds, only the ones that lie wholly inside its
+bounding box. A polygon whose box holds no whole cell raises a `ValueError`.
+
+`NetCDF.crop` and `DatasetCollection.crop` take both. `all_touched=True` cannot be combined with `touch=False`, or with
+a raster mask, which says itself which cells to keep. A `bbox` keeps every cell that it overlaps on a
 raster, and goes by the centres on a cube and a collection, unless `all_touched=True` is given.
 
 ### What a crop declares
