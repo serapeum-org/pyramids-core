@@ -446,6 +446,14 @@ def test_a_sum_keeps_its_gaps():
     assert "--no-skipna" in skill.split("\n## 4. Summarise\n")[1].split("\n## ")[0]
 
 
+def test_the_limit_of_the_date_format_is_named():
+    """`--date-format` finds only year, month and day with a character between them, so the skill names `--times`."""
+    skill = (_SKILLS / "summarise-time" / "SKILL.md").read_text(encoding="utf-8")
+    section = skill.split("\n## 2. Look at the stack\n")[1].split("\n## ")[0]
+    assert "`2022-06-29`" in section and "`20220629`" in section
+    assert "`--times`" in section
+
+
 
 def test_a_nan_no_data_value_is_not_called_missing():
     """`raster info` prints `null` for a NaN no-data value too, so the skill tells the two apart by the count."""

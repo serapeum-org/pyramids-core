@@ -35,8 +35,12 @@ pyramids collection info "FOLDER/*.tif" --date-format FORMAT --json
 ```
 
 - **Give the files as a pattern in quotes,** not as a folder.
-- **`--date-format` says how the date is written in the file names,** in the codes of Python's `strptime`. Take it from
-  the names: look at one of them first. Without it, `time` is `null`, and the stack has no dates to summarise by.
+- **`--date-format` says how the date is written in the file names,** in the codes of Python's `strptime`, without the
+  rest of the name. Look at one name first. Without it, `time` is `null`.
+- **It only finds a year, month and day with one character between them,** such as `2022-06-29` or `2022.06.29`. For
+  other names, such as `20220629` or `2022-06`, it stops with `matched no date`. Then leave it out, and give
+  `pyramids collection resample` one date for each file in `--times`, such as `2022-06-29,2022-06-30`. The files are
+  taken in the order of their names.
 - `time` lists the date of every file. **Count the files of each period.** A month with missing days is summarised from
   the days that are there, and nothing warns.
 - All files need the same grid. If they differ, use the `crop-and-reproject` skill first.
