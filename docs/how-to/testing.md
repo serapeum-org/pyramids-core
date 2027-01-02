@@ -37,9 +37,10 @@ for a metre or so when a test compares one with a number.
 
 A pull request runs Linux with every Python, and Windows with the oldest and the newest. `main` runs every Python on
 Linux, Windows and macOS. When a job fails on `main`, or runs out of time, the workflow opens an issue, or adds
-a comment to the open one. The scheduled workflows do the same for a scheduled run: the weekly live tests
+a comment to the open one. Three scheduled workflows do the same for a scheduled run: the weekly live tests
 (`live-tests.yml`), the weekly ICU pin check (`icu-pin-check.yml`) and the daily cache prune (`prune-caches.yml`).
-Each has its own issue title, and they share the script in `report-failure.yml`.
+Each has its own issue title, and they share the script in `report-failure.yml`. The weekly `pip-audit.yml` opens no
+issue.
 
 ## The optional-dependency groups
 
