@@ -8821,6 +8821,30 @@ cell past a line now counts as on it (<a href="https://github.com/serapeum-org/p
 without resampling. A rotated raster beside north-up ones used to be left out of the mosaic, with only a GDAL warning,
 and is now resampled onto their grid. Check a mosaic that was built from such a mix: it was missing data
 (<a href="https://github.com/serapeum-org/pyramids-core/issues/2009">#2009</a>).</p>
+<p><strong><code>merge_rasters</code> leaves no source out.</strong> A raster that stores its southernmost row first (south-up) used to be left out
+of the mosaic, with only a GDAL warning, or to raise when it was alone. It is merged now, and the mosaic is north-up.
+<code>method="first"</code> and <code>method="last"</code> also left out a source whose bands differ from those of the others in number, data
+type, colours, scale or offset. That raises a <code>RuntimeError</code> now, which names the source and the reason. Give such
+sources the same bands first, for example with <code>analysis.astype</code>, or use a method that combines the values, such as
+<code>"mean"</code>, which needs the same number of bands only. Check a mosaic that was built from such a mix: it was missing data
+(<a href="https://github.com/serapeum-org/pyramids-core/issues/2151">#2151</a>).</p>
+<p><strong><code>spatial.crop(mask, touch=False)</code> gives whole cells or an error.</strong> It keeps the whole cells inside the bounding box of
+the polygon. On a south-up raster it did not cut the rows, or changed the size of the cells
+(<a href="https://github.com/serapeum-org/pyramids-core/issues/2157">#2157</a>). A polygon or a box that holds no whole cell came
+back with cells of zero or negative size, and raises a <code>ValueError</code> now. Pass <code>touch=True</code> for the cells whose centre
+the polygon holds, or that the box overlaps
+(<a href="https://github.com/serapeum-org/pyramids-core/issues/2158">#2158</a>).</p>
+<p><strong>A crop of data without a CRS has none either.</strong> <code>spatial.crop</code>, and the crop of a NetCDF store and of a
+<code>DatasetCollection</code>, labelled such data EPSG:4326, whatever its coordinates were. If the code after the crop needs a
+CRS, declare it first with <code>spatial.set_crs</code>, on a raster, a whole store or one of its variables. On the <code>base</code> of a
+collection whose <code>values</code> were assigned, it does not reach the data that is cropped
+(<a href="https://github.com/serapeum-org/pyramids-core/issues/2156">#2156</a>).</p>
+<p><strong><code>vector.to_geodataframe(mask=..., touch=False)</code> goes by the cell centres, as its docs say.</strong> It also left out the
+cells that stick out of the bounding box of the mask, so it can give more rows now.</p>
+<p><strong><code>vector.to_geodataframe(mask=...)</code> gives each cell its own place.</strong> With the default <code>touch=True</code>, cells behind an
+empty row or column, for example between two fields, had the coordinates of other cells, and the names of the bands were
+lost. Check tables that were made with a mask of several parts, or over data with gaps. With either <code>touch</code>, a raster
+that declares no no-data value gave rows of zeros for cells outside the mask. Those rows are gone.</p>
 <p><strong><code>io.read_array(threadsafe=...)</code> is renamed <code>thread_safe=</code>.</strong> It matches the other parameter names. The old name
 still works and reads the same pixels, with a <code>DeprecationWarning</code>, until 0.100.0. Passing both raises <code>TypeError</code>
 (<a href="https://github.com/serapeum-org/pyramids-core/pull/2014">#2014</a>).</p>
