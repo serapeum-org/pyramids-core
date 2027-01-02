@@ -1,8 +1,7 @@
-# pyramids plugin for Claude Code
+# pyramids agent plugin
 
-Describe what you need from a raster, vector or NetCDF file in plain words. The plugin tells
-[Claude Code](https://code.claude.com/docs) which `pyramids` commands to run, what to check in the result, and when to
-ask you first.
+Describe what you need from a raster, vector or NetCDF file in plain words. The skills in this folder tell an AI agent
+which `pyramids` commands to run, what to check in the result, and when to ask you first.
 
 This page is for developers of the plugin. Users read the
 [documentation page](https://github.com/serapeum-org/pyramids-core/blob/main/docs/claude-code-plugin.md).
@@ -22,21 +21,35 @@ This works from the first pyramids-core release after 0.92.0.
 
 - **A companion package,** such as `pyramids-eo` or `pyramids-lazy`. It is a Python package that adds features to
   pyramids. [`docs/plugins.md`](../docs/plugins.md) lists them, and `pyramids plugins list` shows the installed ones.
-- **This folder,** a plugin for Claude Code. It holds text files and no library code, and it is not part of the wheel
-  or the sdist.
+- **This folder,** a plugin for an AI agent. It holds text files and no library code, and it is not part of the wheel or
+  the sdist.
 
-So this one is always called the "Claude Code plugin", its folder is `claude-plugin/`, and its workflows are named
-`Claude Plugin - ...`.
+So this one is always called the "agent plugin", its folder is `agent-plugin/`, and its workflows are named
+`Agent Plugin - ...`.
+
+## What is only for Claude Code
+
+The skills are plain `SKILL.md` files with a name, a description and `pyramids` commands. They name no agent, so any
+tool that reads such files can use them. **They were only tried with Claude Code so far.** The rest is made for it:
+
+| Part | For |
+|---|---|
+| `skills/`, and the tests of their commands | Any agent |
+| `.claude-plugin/plugin.json` | Claude Code, which wants this name for the folder |
+| `evals/` and `agent-plugin-evals.yml` | Claude Code, because they run `claude plugin eval` |
+| `marketplace.yml` | Claude Code, because it updates a marketplace of Claude Code plugins |
+
+A manifest for another tool can be added next to `.claude-plugin/`.
 
 ## Requirements
 
-- Claude Code
+- Claude Code, or another agent that reads `SKILL.md` files
 - Python 3.11 or newer, with a pyramids-core at least as new as the plugin
 
 ## Try it from a local checkout
 
 ```bash
-pixi run -e dev claude --plugin-dir ./claude-plugin
+pixi run -e dev claude --plugin-dir ./agent-plugin
 ```
 
 `pixi run` gives Claude the pyramids of the same checkout, which the skills describe. It can be ahead of the last
@@ -53,7 +66,7 @@ Claude picks the skill for your request. You can also start one yourself:
 | `/pyramids:summarise-time` | Makes weekly, monthly or yearly values from a stack of rasters |
 | `/pyramids:install-pyramids` | Finds, installs or upgrades pyramids, its extras and `pyramids-lazy` |
 
-Each skill has one job. The other five send Claude to `install-pyramids` when the `pyramids` command is missing.
+Each skill has one job. The other five send the agent to `install-pyramids` when the `pyramids` command is missing.
 
 ### Rules for a skill
 
@@ -64,20 +77,21 @@ Each skill has one job. The other five send Claude to `install-pyramids` when th
 - **Take options from `--help`, not from a list in the skill.** A list gets old. Name only the traps, and try each one
   on a real file first.
 - **No real names in a command that the user has to choose from,** such as a CRS or a method. Write `CRS` or `METHOD`,
-  or Claude takes the example and does not offer a choice.
+  or the agent takes the example and does not offer a choice.
 - **Say exactly when to ask:** before a file is replaced, when a file has no CRS, and when the resampling method
   changes the result.
 - **Always check the result,** and say it plainly when it is empty or has only a few cells.
 - **The same rule in two skills is the same sentence.** A test compares them.
+- **No agent by name, and none of its variables.** A skill has to work in every tool that can read it.
 
 ## Layout
 
 ```
-claude-plugin/
+agent-plugin/
   .claude-plugin/plugin.json      name, version (set by the release) and description
   README.md                       this page
   skills/<name>/SKILL.md          one folder per skill, with its instructions
-  skills/<name>/references/       longer guides, which Claude opens only when it needs them
+  skills/<name>/references/       longer guides, which the agent opens only when it needs them
   evals/<name>/                   one request to Claude with its checks, run by hand
   evals/files/                    the sample files of the requests
   tests/                          tests for the version, and for the names that the pages use
@@ -86,12 +100,12 @@ claude-plugin/
 ## Check a change
 
 ```bash
-claude plugin validate claude-plugin --strict
-pixi run -e bare pytest claude-plugin/tests
+claude plugin validate agent-plugin --strict
+pixi run -e bare pytest agent-plugin/tests
 ```
 
 The first command checks the format and costs nothing. The tests are outside `tests/`, so the main test suite does not
-collect them. They run in their own workflow, `Claude Plugin - Tests` (`.github/workflows/claude-plugin.yml`), on
+collect them. They run in their own workflow, `Agent Plugin - Tests` (`.github/workflows/agent-plugin.yml`), on
 Ubuntu and on Windows, for every pull request that changes the plugin or the command line.
 
 The tests check the text of the pages. What Claude does with them is checked by the requests in
@@ -119,7 +133,7 @@ the workflow by hand: `gh workflow run marketplace.yml -f version=VERSION`.
 ### The first entry in the marketplace
 
 The workflow only changes an entry that exists. Add this one by hand to `plugins` in `.claude-plugin/marketplace.json`
-of the marketplace, after the first release that has the folder `claude-plugin/`, with that release as `VERSION`:
+of the marketplace, after the first release that has the folder `agent-plugin/`, with that release as `VERSION`:
 
 ```json
 {
@@ -128,7 +142,7 @@ of the marketplace, after the first release that has the folder `claude-plugin/`
   "source": {
     "source": "git-subdir",
     "url": "https://github.com/serapeum-org/pyramids-core.git",
-    "path": "claude-plugin",
+    "path": "agent-plugin",
     "ref": "VERSION"
   }
 }
@@ -155,7 +169,7 @@ and this repository can already use them:
 | Secret | Used by | Kind of token | Lasts |
 |---|---|---|---|
 | `MARKETPLACE_TOKEN` | `marketplace.yml` | GitHub, can write to `serapeum-org/marketplace` | As long as you choose |
-| `CLAUDE_CODE_OAUTH_TOKEN` | `claude-plugin-evals.yml` | Claude, from `claude setup-token` | One year |
+| `CLAUDE_CODE_OAUTH_TOKEN` | `agent-plugin-evals.yml` | Claude, from `claude setup-token` | One year |
 
 - Without `MARKETPLACE_TOKEN`, the workflow only warns, and the `ref` in the marketplace has to be changed by hand.
   With an expired token it fails: renew the token and start the workflow by hand.

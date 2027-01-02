@@ -198,5 +198,5 @@ docs/examples/**/*.nc
 # pytest-benchmark autosaved runs
 .benchmarks/
 
-# Local runs of the test requests of the Claude Code plugin (`claude plugin eval`) write their results here.
-claude-plugin/evals/results/
+# Local runs of the test requests of the agent plugin (`claude plugin eval`) write their results here.
+agent-plugin/evals/results/

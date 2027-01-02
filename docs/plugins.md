@@ -21,8 +21,8 @@ documentation site — follow the **Docs** link for its full API and examples. T
     QGIS) wraps pyramids for a host application rather than extending it through a hook — see
     [Using pyramids in QGIS](integrations/qgis.md).
 
-    The **Claude Code plugin** is not a plugin in this sense either. It is not a Python package: it holds
-    instructions that let Claude Code run the `pyramids` command for you — see
+    The **agent plugin** is not a plugin in this sense either. It is not a Python package: it holds instructions
+    that let an AI agent such as Claude Code run the `pyramids` command for you — see
     [Claude Code plugin](claude-code-plugin.md).
 
 | Plugin | Hook group | What it adds | Docs |

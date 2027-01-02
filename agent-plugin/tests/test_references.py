@@ -1,4 +1,4 @@
-"""Tests that the pages of the Claude Code plugin only name commands, files and skills that exist."""
+"""Tests that the pages of the agent plugin only name commands, files and skills that exist."""
 
 from __future__ import annotations
 
@@ -372,7 +372,7 @@ def test_the_evals_page_lists_every_case():
 def test_the_evals_workflow_runs_the_documented_commands():
     """The workflow has the cost limits and the web addresses of the README, and hides the token from pull requests."""
     readme = (_EVALS / "README.md").read_text(encoding="utf-8")
-    workflow = (_WORKFLOWS / "claude-plugin-evals.yml").read_text(encoding="utf-8")
+    workflow = (_WORKFLOWS / "agent-plugin-evals.yml").read_text(encoding="utf-8")
     for option in (r"--max-cost-usd (\d+)", r"WebFetch\(domain:(.+?)\)"):
         documented = re.findall(option, readme.split("\n## What it costs\n")[0])
         assert re.findall(option, workflow) == documented != []
@@ -391,7 +391,7 @@ def test_the_evals_workflow_has_the_documented_options():
     readme = (_EVALS / "README.md").read_text(encoding="utf-8")
     section = readme.split("\n## On GitHub\n")[1].split("\n## ")[0]
     documented = dict(re.findall(r"(?m)^\| `(\w+)` \| `?([^`|]+?)`? \|", section))
-    workflow = (_WORKFLOWS / "claude-plugin-evals.yml").read_text(encoding="utf-8")
+    workflow = (_WORKFLOWS / "agent-plugin-evals.yml").read_text(encoding="utf-8")
     # YAML reads the key `on` as `True`.
     options = yaml.safe_load(workflow)[True]["workflow_dispatch"]["inputs"]
     defaults = {
@@ -409,7 +409,7 @@ def test_the_evals_workflow_has_the_documented_options():
 
 def test_every_secret_is_documented():
     """The plugin's README has a row for each secret of the evals and of the marketplace workflow."""
-    names = ("claude-plugin-evals.yml", "marketplace.yml")
+    names = ("agent-plugin-evals.yml", "marketplace.yml")
     workflows = "".join(
         (_WORKFLOWS / name).read_text(encoding="utf-8") for name in names
     )
@@ -446,16 +446,16 @@ def test_gaps_become_nan_before_a_stack_is_summarised(tmp_path):
 
 def test_the_workflow_starts_for_every_file_that_the_tests_read():
     """A change in a file that a test reads starts the tests, for a pull request and on `main`."""
-    workflow = yaml.safe_load((_WORKFLOWS / "claude-plugin.yml").read_text("utf-8"))
+    workflow = yaml.safe_load((_WORKFLOWS / "agent-plugin.yml").read_text("utf-8"))
     read = {
-        "claude-plugin/**",
+        "agent-plugin/**",
         "docs/claude-code-plugin.md",
         "docs/plugins.md",
         "mkdocs.yml",
         "pyproject.toml",
         *(
             f".github/workflows/{name}.yml"
-            for name in ("claude-plugin", "claude-plugin-evals", "marketplace")
+            for name in ("agent-plugin", "agent-plugin-evals", "marketplace")
         ),
     }
     # YAML reads the key `on` as `True`.
@@ -566,3 +566,14 @@ def test_nothing_is_copied_before_the_package_is_there():
     called = json.dumps({"command": "pyramids raster change-no-data a.tif b.tif"})
     assert re.search(check["input_match"], called)
     assert (check["min"], check["max"]) == (0, 0)
+
+
+def test_the_skills_belong_to_no_tool():
+    """Any agent that reads `SKILL.md` can use the skills, so they name no agent and none of its variables."""
+    manifest = "../../.claude-plugin/plugin.json"
+    for page in sorted(_SKILLS.glob("**/*.md")):
+        text = page.read_text(encoding="utf-8").replace(manifest, "")
+        assert re.findall(r"(?i)[^\s`]*claude[^\s`]*", text) == [], page.name
+    skill = _SKILLS / "install-pyramids" / "SKILL.md"
+    assert f"`{manifest}`" in skill.read_text(encoding="utf-8")
+    assert (skill.parent / manifest).is_file()

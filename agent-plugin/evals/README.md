@@ -47,7 +47,7 @@ From the repository root. In every command:
 **Without a shell** (tag `chat`):
 
 ```bash
-claude plugin eval claude-plugin --tag chat --ablation none --scaffold --no-publish --max-cost-usd 4 \
+claude plugin eval agent-plugin --tag chat --ablation none --scaffold --no-publish --max-cost-usd 4 \
     --model claude-sonnet-5-6 --judge-model claude-haiku-5-5
 ```
 
@@ -62,7 +62,7 @@ pixi install --frozen -e default --manifest-path /srv/pyramids-eval/repo/pyproje
 cd /srv/pyramids-eval/repo
 export TMPDIR=/srv/pyramids-eval/tmp
 PATH="$PWD/.pixi/envs/default/bin:$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin" \
-    claude plugin eval claude-plugin --tag live --ablation none --scaffold --no-publish --max-cost-usd 6 \
+    claude plugin eval agent-plugin --tag live --ablation none --scaffold --no-publish --max-cost-usd 6 \
     --model claude-sonnet-5-6 --judge-model claude-haiku-5-5 --allow-tools Bash Write
 ```
 
@@ -79,13 +79,13 @@ the `live` requests first, or Claude finds it. Open it again afterwards with `ch
 ```bash
 chmod 000 /srv/pyramids-eval/repo/.pixi/envs/default
 PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin" \
-    claude plugin eval claude-plugin --tag no-pyramids --ablation none --scaffold --no-publish --max-cost-usd 4 \
+    claude plugin eval agent-plugin --tag no-pyramids --ablation none --scaffold --no-publish --max-cost-usd 4 \
     --model claude-sonnet-5-6 --judge-model claude-haiku-5-5 --allow-tools Bash Write \
     "WebFetch(domain:pypi.org)" \
     "WebFetch(domain:files.pythonhosted.org)"
 ```
 
-Results go to `claude-plugin/evals/results/`, which git ignores.
+Results go to `agent-plugin/evals/results/`, which git ignores.
 
 ## What it costs
 
@@ -98,13 +98,13 @@ is below 1.0, read the answer before you change the skill. The check can be the 
 
 ## On GitHub
 
-The workflow [`Claude Plugin - Evals`](../../.github/workflows/claude-plugin-evals.yml) runs the three groups when you
+The workflow [`Agent Plugin - Evals`](../../.github/workflows/agent-plugin-evals.yml) runs the three groups when you
 start it, in the Actions tab or in a terminal. It needs no prepared computer:
 
 ```bash
-gh workflow run claude-plugin-evals.yml
-gh workflow run claude-plugin-evals.yml -f case='clip-small-overlap' -f runs=1
-gh workflow run claude-plugin-evals.yml -f branch='fix/my-change' -f model=claude-opus-5-6
+gh workflow run agent-plugin-evals.yml
+gh workflow run agent-plugin-evals.yml -f case='clip-small-overlap' -f runs=1
+gh workflow run agent-plugin-evals.yml -f branch='fix/my-change' -f model=claude-opus-5-6
 ```
 
 | Option | Default | Meaning |

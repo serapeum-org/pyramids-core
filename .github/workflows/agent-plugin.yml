@@ -1,6 +1,6 @@
-name: Claude Plugin - Tests
+name: Agent Plugin - Tests
 
-# The tests of the Claude Code plugin in `claude-plugin/`. They live in `claude-plugin/tests/`, outside
+# The tests of the agent plugin in `agent-plugin/`. They live in `agent-plugin/tests/`, outside
 # `tests/`, so a problem in the plugin turns only this workflow red.
 
 permissions:
@@ -11,28 +11,28 @@ on:
   # documentation, and look up the commands of the skills in the command line.
   pull_request:
     paths:
-      - "claude-plugin/**"
+      - "agent-plugin/**"
       - "docs/claude-code-plugin.md"
       - "docs/plugins.md"
       - "mkdocs.yml"
       - "src/pyramids/**/*cli*.py"
       - "pyproject.toml"
       - "pixi.lock"
-      - ".github/workflows/claude-plugin.yml"
-      - ".github/workflows/claude-plugin-evals.yml"
+      - ".github/workflows/agent-plugin.yml"
+      - ".github/workflows/agent-plugin-evals.yml"
       - ".github/workflows/marketplace.yml"
   push:
     branches: [main]
     paths:
-      - "claude-plugin/**"
+      - "agent-plugin/**"
       - "docs/claude-code-plugin.md"
       - "docs/plugins.md"
       - "mkdocs.yml"
       - "src/pyramids/**/*cli*.py"
       - "pyproject.toml"
       - "pixi.lock"
-      - ".github/workflows/claude-plugin.yml"
-      - ".github/workflows/claude-plugin-evals.yml"
+      - ".github/workflows/agent-plugin.yml"
+      - ".github/workflows/agent-plugin-evals.yml"
       - ".github/workflows/marketplace.yml"
   workflow_dispatch:
 
@@ -42,7 +42,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  claude-plugin:
+  agent-plugin:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -63,4 +63,4 @@ jobs:
           version: v0.84.2
 
       - name: Run the plugin tests
-        run: pixi run -e bare pytest claude-plugin/tests
+        run: pixi run -e bare pytest agent-plugin/tests

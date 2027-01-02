@@ -43,8 +43,8 @@ The second command lists the companion packages that are installed, such as `laz
 - **`No module named pyramids`, or the command is not found:** it is not installed in this environment. Install it.
 - **No `pyramids` command, but `pip show pyramids` finds version 0.0.1:** the other project from PyPI is installed,
   which has a module of the same name. Ask to remove it with `pip uninstall pyramids`, then install `pyramids-core`.
-- **A version older than the one in `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json`:** the guides of this plugin may
-  not fit. Tell the user, and offer to upgrade.
+- **A version older than the one in `../../.claude-plugin/plugin.json`,** seen from the folder of this page: the skills
+  may not fit. Tell the user, and offer to upgrade.
 - **`require the pyramids-lazy backend, which is not installed`:** the command computes in chunks. Install
   `pyramids-lazy`, which is a package of its own.
 - **`Install with one of:`, with `pyramids-core[...]` in the next line:** an extra is missing. Install the extra that

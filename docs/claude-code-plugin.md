@@ -35,7 +35,7 @@ Claude Code in your own project folder:
 
 ```bash
 git clone --depth 1 --branch VERSION https://github.com/serapeum-org/pyramids-core.git
-claude --plugin-dir path/to/pyramids-core/claude-plugin
+claude --plugin-dir path/to/pyramids-core/agent-plugin
 ```
 
 Replace `VERSION` with that number, so that the plugin matches your pyramids. The plugin is loaded for that session
@@ -101,6 +101,12 @@ use it. These surprise people most often:
 - **Cells without data need care in a summary over time.** The commands count a no-data number such as -9999 as a
   value, so Claude first writes copies of your files in which those cells are NaN. Your own files stay as they are.
 
+## Other agents
+
+The steps on this page are for Claude Code. The skills themselves are plain text files that name no agent. They are in
+[`agent-plugin/skills`](https://github.com/serapeum-org/pyramids-core/tree/main/agent-plugin/skills), one folder for
+each, and a tool that reads `SKILL.md` files can use them. They were only tried with Claude Code so far.
+
 ## Update
 
 Run these two commands in a terminal, then `/reload-plugins` in Claude Code:
@@ -121,7 +127,7 @@ written for.
 
 ## For maintainers
 
-The [README of the plugin](https://github.com/serapeum-org/pyramids-core/blob/main/claude-plugin/README.md) describes
+The [README of the plugin](https://github.com/serapeum-org/pyramids-core/blob/main/agent-plugin/README.md) describes
 its layout, its tests, the release, and the two tokens that the workflows need, `MARKETPLACE_TOKEN` and
 `CLAUDE_CODE_OAUTH_TOKEN`.
 

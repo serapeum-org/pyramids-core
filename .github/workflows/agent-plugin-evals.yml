@@ -1,11 +1,11 @@
-name: Claude Plugin - Evals
+name: Agent Plugin - Evals
 # An empty name lets GitHub use the title of the pull request.
 run-name: >-
   ${{ github.event_name == 'workflow_dispatch'
-  && format('Claude Plugin - Evals: {0}, {1}, {2}', inputs.branch || github.ref_name, inputs.model, inputs.case)
+  && format('Agent Plugin - Evals: {0}, {1}, {2}', inputs.branch || github.ref_name, inputs.model, inputs.case)
   || '' }}
 
-# Runs the cases in `claude-plugin/evals/`. It is started by hand, because a run counts against the limits
+# Runs the cases in `agent-plugin/evals/`. It is started by hand, because a run counts against the limits
 # of a Claude subscription. A pull request that changes this file tests the setup only, without the token.
 
 permissions:
@@ -30,7 +30,7 @@ on:
         default: 3
   pull_request:
     paths:
-      - ".github/workflows/claude-plugin-evals.yml"
+      - ".github/workflows/agent-plugin-evals.yml"
 
 # One manual run at a time, because they share the limits of one subscription. One more can wait: GitHub
 # cancels it when a third is started.
@@ -64,7 +64,7 @@ jobs:
 
       - name: Install Claude Code
         env:
-          # The version that the instructions in claude-plugin/evals/README.md were tried with.
+          # The version that the instructions in agent-plugin/evals/README.md were tried with.
           VERSION: 2.1.358
         run: |
           curl --proto '=https' -fsSL https://claude.ai/install.sh -o "$RUNNER_TEMP/install.sh"
@@ -97,7 +97,7 @@ jobs:
           # pyramids has to reproject in a sandbox without a home folder, a network and the variables of pixi.
           env -i PATH=/usr/bin:/bin bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs "$HOME" --tmpfs /tmp \
             --unshare-all --chdir /tmp "$FOLDER/repo/.pixi/envs/default/bin/pyramids" raster reproject \
-            "$FOLDER/repo/claude-plugin/evals/files/acc4000.tif" /tmp/out.tif --crs 4326
+            "$FOLDER/repo/agent-plugin/evals/files/acc4000.tif" /tmp/out.tif --crs 4326
 
       - name: Run the cases
         if: github.event_name == 'workflow_dispatch'
@@ -109,7 +109,7 @@ jobs:
           RUNS: ${{ inputs.runs }}
         run: |
           if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
-            echo "::error::no CLAUDE_CODE_OAUTH_TOKEN secret: see 'On GitHub' in claude-plugin/evals/README.md"
+            echo "::error::no CLAUDE_CODE_OAUTH_TOKEN secret: see 'On GitHub' in agent-plugin/evals/README.md"
             exit 1
           fi
           # A case stops when it takes too long to look through `PATH`, and the runner has a long one.
@@ -120,7 +120,7 @@ jobs:
           RESULT="no case matches '$CASE'"
           for TAG in chat live no-pyramids; do
             # shellcheck disable=SC2086 # `CASE` can be a pattern.
-            grep -qs "^tags: \[$TAG\]" claude-plugin/evals/$CASE/prompt.md || continue
+            grep -qs "^tags: \[$TAG\]" agent-plugin/evals/$CASE/prompt.md || continue
             [ "$RESULT" = failed ] || RESULT=passed
             # The groups need a command each, because `--allow-tools` applies to every case in it.
             export PATH="$ENV/bin:$SYSTEM"
@@ -138,7 +138,7 @@ jobs:
               )
             fi
             # Both models are fixed, so that a new default of Claude Code does not change the scores.
-            claude plugin eval claude-plugin --tag "$TAG" --case "$CASE" --runs "$RUNS" \
+            claude plugin eval agent-plugin --tag "$TAG" --case "$CASE" --runs "$RUNS" \
               --model "$MODEL" --judge-model claude-haiku-5-5 --ablation none --trust-plugin --scaffold \
               --no-publish "${LIMITS[@]}" || RESULT=failed
           done
@@ -146,7 +146,7 @@ jobs:
             # The results are lost with the runner. `| ` keeps a line of an answer from being a command to GitHub.
             jq -r '.cases[] | .name as $case | .arms[][].graders[] | select(.passed == false and .evidence)
               | "\($case), \(.name):", (.evidence | split("\n")[] | "| " + .)' \
-              claude-plugin/evals/results/*/aggregate-result.json || true
+              agent-plugin/evals/results/*/aggregate-result.json || true
           fi
           echo "$RESULT"
           [ "$RESULT" = passed ]
