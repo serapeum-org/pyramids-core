@@ -152,6 +152,14 @@ def test_a_cell_without_a_value_gives_no_warning(tmp_path, op):
             getattr(stack.groupby(["june", "june"]), op)()
 
 
+def test_an_overflow_is_still_reported():
+    """Only numpy's remarks about cells without a value are kept quiet."""
+    days = [_day([3e38, None]) for _ in range(2)]
+    with pytest.warns(RuntimeWarning, match="overflow"):
+        total = _in_memory(*days).sum()
+    np.testing.assert_array_equal(total.ravel(), [np.inf, np.nan])
+
+
 def test_data_keeps_the_number(tmp_path):
     """Only the reductions replace the number; `data` shows what the files hold."""
     stack = _files(tmp_path, [{"cells": cells} for cells in _RAIN])
