@@ -7764,7 +7764,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             dict[str, str]: `{full name here: name in the result}`, as
             :meth:`_resolve_dst_dimensions` takes it.
         """
-        group = cast("gdal.Group", result._working_group())
+        group = cast(gdal.Group, result._working_group())
         taken = {one.GetName() for one in group.GetDimensions() or []}
         taken.update(group.GetMDArrayNames() or [])
         axes = self._map_axes_of_auxiliaries(aux_vars, taken)
@@ -9831,7 +9831,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         Args:
             said: `{variable: (the variable it is made from, the attributes that still hold)}`.
         """
-        group = cast("gdal.Group", self._working_group())
+        group = cast(gdal.Group, self._working_group())
         for name, (source, attrs) in said.items():
             array = cast("gdal.MDArray", open_mdarray(group, name))
             now = [dimension.GetName() for dimension in array.GetDimensions()]
@@ -13455,7 +13455,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         own = self._raster_dimension_names(cube)
         others = set(cube._band_dim_names)
         if own:
-            group = cast("gdal.Group", self._working_group())
+            group = cast(gdal.Group, self._working_group())
             others.update(one.GetName() for one in group.GetDimensions() or [])
         return others - own
 
