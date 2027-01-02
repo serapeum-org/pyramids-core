@@ -126,7 +126,11 @@ warped.io.read_array(masked=True)    # the corners are masked
 
 Finding that value reads a raster of whole numbers once, so declare a no-data value on it to keep `to_crs`
 lazy. A band that uses every such value, such as a byte image that holds all 256, gets a mask of the empty
-cells instead. They hold `0`, and a masked read, a copy and a saved file honour the mask.
+cells instead. They hold `0`, and a masked read, a copy and a saved file honour the mask. An image with an alpha
+band keeps that band, which is `0` in these cells.
+
+A variable of a whole NetCDF store cannot keep a mask, so `nc.to_crs(...)` and `nc.crop(...)` warn in that case.
+Call them on `nc.get_variable(name)` to keep it.
 
 ::: pyramids.dataset.engines._Spatial
     options:

@@ -194,8 +194,8 @@ class _Spatial(_Engine["Dataset"]):
     has no way to hold an absent cell, so the cells a mask excludes need a
     number, and it is not always the source's declared sentinel. See
     :meth:`_crop_fill_values` for how one is derived when the band declares
-    nothing storable, and :meth:`_derived_crop_fills` for why the cutline route
-    answers that question differently from the raster-mask one.
+    nothing storable, and :meth:`_empty_cell_marks` for how `to_crs`, `align` and
+    a crop to a polygon use the same rule.
     """
 
     def _get_crs(self) -> str:

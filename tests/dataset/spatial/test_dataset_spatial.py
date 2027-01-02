@@ -1876,15 +1876,13 @@ class TestCropFillValues:
         assert int((cells == 0).sum()) == 0
         assert int((cells == fill).sum()) == 15
 
-    def test_a_mixed_raster_leaves_the_cutline_warp_alone(self):
+    def test_a_mixed_raster_gets_one_value_for_both_bands(self):
         """`-dstnodata` takes a value per band and cannot spell "none".
 
         Test scenario:
-            One band declaring an unstorable sentinel and another declaring
-            nothing cannot be expressed in a single `-dstnodata`, and filling
-            the gap with a derived value for the undeclared band is the
-            invention the cutline path must not make. The warp is left exactly
-            as it was.
+            One band declares a value that it cannot store, and the other
+            declares nothing. Both need a value for the cells outside a
+            polygon, and bands of one type share it.
         """
         raster = gdal.GetDriverByName("MEM").Create("", 4, 4, 2, gdal.GDT_Byte)
         raster.SetGeoTransform((0.0, 1.0, 0.0, 4.0, 0.0, -1.0))

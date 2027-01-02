@@ -255,7 +255,10 @@ and a value that no band holds, such as -9999, for whole numbers
 - The result declares a no-data value where it declared none, and a NetCDF file written from it has a `_FillValue`.
 - A crop to a polygon is cut to the cells that hold data, as for a raster that declares a no-data value.
 - A band that uses every value that could serve, such as a byte image that holds all 256, gets a mask of these
-  cells instead. They still hold `0`, and `io.read_array(masked=True)` leaves them out.
+  cells instead. They still hold `0`, and `io.read_array(masked=True)` leaves them out. A whole NetCDF store cannot
+  keep a mask, and warns.
+- An image with an alpha band does not change: that band marks these cells already.
+- `Dataset.from_band_files(align=True)` declares a value for the cells that a smaller file does not reach.
 - A raster of whole numbers is read once to find the value, so `to_crs` is no longer lazy for it. Declare a no-data
   value on the raster to avoid that.
 - For the zeros of before, call `analysis.fillna(0)` on the result.
