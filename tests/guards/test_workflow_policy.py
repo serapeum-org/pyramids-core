@@ -646,6 +646,20 @@ class TestEveryTestStepRunsInParallel:
         assert not serial, f"these steps run one test at a time: {serial}"
 
 
+class TestAPullRequestRunsEveryPython:
+    """A pull request runs every Python of the matrix on each of its systems."""
+
+    def test_the_matrix_leaves_no_python_out(self):
+        """The matrix of `main-package` has no `exclude`.
+
+        Test scenario:
+            With one, a fault in a Python version that is left out shows only after the merge.
+        """
+        jobs = yaml.safe_load(_TESTS_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+        matrix = jobs["main-package"]["strategy"]["matrix"]
+        assert "exclude" not in matrix, f"left out: {matrix['exclude']}"
+
+
 class TestARunNobodyWatchesIsReported:
     """`tests.yml` on `main` and each scheduled workflow open an issue when one of their jobs fails."""
 

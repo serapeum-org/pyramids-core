@@ -35,12 +35,11 @@ environment and those in `~/.aws`, and switches the network of PROJ off. It also
 through `docs/examples/conftest.py`. A datum shift is then computed without the grids that PROJ can download, so allow
 for a metre or so when a test compares one with a number.
 
-A pull request runs Linux with every Python, and Windows with the oldest and the newest. `main` runs every Python on
-Linux, Windows and macOS. When a job fails on `main`, or runs out of time, the workflow opens an issue, or adds
-a comment to the open one. Three scheduled workflows do the same for a scheduled run: the weekly live tests
-(`live-tests.yml`), the weekly ICU pin check (`icu-pin-check.yml`) and the daily cache prune (`prune-caches.yml`).
-Each has its own issue title, and they share the script in `report-failure.yml`. The weekly `pip-audit.yml` opens no
-issue.
+A pull request runs every Python on Linux and Windows. `main` runs every Python on Linux, Windows and macOS. When a job
+fails on `main`, or runs out of time, the workflow opens an issue, or adds a comment to the open one. Three scheduled
+workflows do the same for a scheduled run: the weekly live tests (`live-tests.yml`), the weekly ICU pin check
+(`icu-pin-check.yml`) and the daily cache prune (`prune-caches.yml`). Each has its own issue title, and they share the
+script in `report-failure.yml`. The weekly `pip-audit.yml` opens no issue.
 
 ## The optional-dependency groups
 
