@@ -7524,10 +7524,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         return bounds
 
     def _one_variable_of_each_grid(self, gridded: list[str]) -> list[str]:
-        """One data variable for each grid in the store, as opening a long one is slow.
+        """The smallest data variable on each grid in the store, as opening a long one is slow.
 
-        Variables are on the same grid when they share their dimensions and their
-        `coordinates` attribute, which names the 2-D coordinates of a curvilinear grid.
+        Variables are on the same grid when they share their `coordinates` attribute, which
+        names the 2-D coordinates of a curvilinear grid, and their dimensions. Time, level and
+        the like do not count, as they do not place a variable.
 
         A variable with a dimension of length 0 is left out. It has no cells, and GDAL does
         not return from `AsClassicDataset` for one.
@@ -7539,7 +7540,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             list[str]: Their names. Those with axes that only may be a grid are among them.
         """
         group = self._working_group()
-        grids: dict[tuple[str, ...], str] = {}
+        grids: dict[tuple[str, ...], tuple[int, str]] = {}
         for name in self.variable_names:
             if name not in gridded and not self._looks_like_a_grid(group, name):
                 continue
@@ -7547,9 +7548,15 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             if array is not None and array.GetTotalElementsCount():
                 # A list of names in some files, which cannot be part of a key.
                 placed_by = str(_read_md_array_attributes(array).get("coordinates"))
-                dims = (dim.GetFullName() for dim in array.GetDimensions())
-                grids.setdefault((placed_by, *dims), name)
-        return list(grids.values())
+                dims = (
+                    dim.GetFullName()
+                    for dim in array.GetDimensions()
+                    if dim.GetName().lower() not in _NONSPATIAL_AXIS_NAMES
+                )
+                grid = (placed_by, *dims)
+                this = (array.GetTotalElementsCount(), name)
+                grids[grid] = min(grids.get(grid, this), this)
+        return [name for _, name in grids.values()]
 
     def _variable_dim_names(self, rg: Any, var_name: str) -> list[str]:
         """Return a variable's dimension names, or ``[]`` if it can't be opened.

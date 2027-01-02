@@ -257,8 +257,15 @@ class TestNcInfo:
         del array, store
         assert self._bounds(capsys, path) == [10.0, -2.0, 16.0, 2.0]
 
-    def test_bounds_open_one_variable_of_each_grid(self, monkeypatch, capsys):
-        """Four variables on one grid need one of them, as opening a long one is slow."""
+    def test_bounds_open_the_smallest_variable_of_each_grid(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """A mask gives the box of a long series on the same grid, which is slow to open."""
+        grid = {"lat": 4, "lon": 6}
+        path = _write_store(
+            tmp_path / "mask.nc",
+            {"sst": ({"time": 50, **grid}, 10.0), "mask": (grid, 10.0)},
+        )
         opened = set()
         get_variable = NetCDFBase.get_variable
 
@@ -267,8 +274,9 @@ class TestNcInfo:
             return get_variable(self, name, *args, **kwargs)
 
         monkeypatch.setattr(NetCDFBase, "get_variable", note_the_name)
-        assert self._bounds(capsys, _NC) == [0.0, -90.0, 360.0, 90.0]
-        assert len(opened) == 1
+        monkeypatch.setattr(NetCDFBase, "epsg", 4326)
+        assert self._bounds(capsys, path) == [10.0, -2.0, 16.0, 2.0]
+        assert opened == {"mask"}
 
     def test_bounds_of_a_curvilinear_file_with_other_dimension_names(self, capsys):
         """The 2-D coordinates of a ROMS file place variables on `eta_rho` and `xi_rho`."""
