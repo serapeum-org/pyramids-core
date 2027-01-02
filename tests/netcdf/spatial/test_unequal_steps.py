@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from osgeo import gdal
 
 from pyramids.netcdf import NetCDF
 
@@ -118,6 +119,43 @@ class TestTheLatitudesOfAResult:
         made.variables.set("twice", made.get_variable("tas") * 2)
         made.variables.set("again", store.get_variable("tas").crop(**EVERYTHING))
         assert set(made.dimension_names) == before
+
+
+@pytest.mark.parametrize("to_a_file", [False, True])
+def test_a_variable_beside_a_shorter_one_keeps_its_place(
+    tmp_path, latitudes, to_a_file
+):
+    """The crop trims `a`, which has no data at the poles. The rows of `b` are then not called `y`."""
+    path = tmp_path / "two.nc"
+    store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+    root, number = store.GetRootGroup(), gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    axes = {
+        "lat": (latitudes, "degrees_north"),
+        "lon": (np.arange(36) * 10.0, "degrees_east"),
+    }
+    dims = []
+    for name, (labels, unit) in axes.items():
+        dims.append(root.CreateDimension(name, None, None, labels.size))
+        array = root.CreateMDArray(name, dims[-1:], number)
+        array.SetUnit(unit)
+        array.Write(labels)
+    cells = np.repeat(latitudes[:, None], 36, axis=1)
+    for name in ("a", "b"):
+        array = root.CreateMDArray(name, dims, number)
+        array.SetNoDataValueDouble(-999.0)
+        array.Write(
+            np.where(np.abs(cells) > 85, -999.0, cells) if name == "a" else cells
+        )
+    del store, root, dims, array
+    to = {"path": tmp_path / "crop.nc"} if to_a_file else {}
+    made = NetCDF.read_file(path).crop(bbox=(-5, -90, 355, 90), epsg=4326, **to)
+    b = made.get_variable("b")
+    assert (made.get_variable("a").rows, b.rows) == (122, 128)
+    assert b.geotransform == pytest.approx(
+        (-5.0, 10.0, 0.0, 89.628, 0.0, -1.40044), abs=1e-3
+    )
+    part = b.crop(bbox=(0, 30, 50, 60), epsg=4326).read_array()
+    assert 29.0 < part.min() < part.max() < 61.0
 
 
 def test_equal_steps_keep_their_size():
