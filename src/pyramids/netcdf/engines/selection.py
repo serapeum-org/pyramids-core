@@ -695,6 +695,9 @@ class _Selection(_Engine["NetCDFBase"]):
             # the windowed read needs — and the windowed raster carries the CRS already (#1071).
             source = self._mask_window_source(mask)
             if source is None:
+                if nc._is_reversed_view():
+                    # GDAL cannot read every part of such a view, and the warp reads parts of it.
+                    nc._materialize_md_view()
                 self._stamp_crs()
                 source = nc
             # `nc.spatial.crop` is the base Dataset affine crop — exactly what the

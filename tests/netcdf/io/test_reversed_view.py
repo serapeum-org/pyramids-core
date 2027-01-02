@@ -15,6 +15,7 @@ from osgeo import gdal
 from shapely.geometry import Point
 
 from pyramids.dataset import Window
+from pyramids.feature import FeatureCollection
 from pyramids.netcdf import NetCDF
 
 pytestmark = pytest.mark.core
@@ -366,3 +367,44 @@ def test_the_view_serves_when_the_array_does_not(tmp_path, monkeypatch, why):
     part = variable._part_reader(0)(0, 0, COLUMNS, ROWS)
     np.testing.assert_array_equal(part, expected[0])
     np.testing.assert_array_equal(variable.read_array(), expected)
+
+
+@pytest.fixture(scope="module", params=REVERSED, ids="-".join)
+def large_file(request, tmp_path_factory) -> Path:
+    """`v` on 2 by 180 by 360 cells of one degree, in chunks of a quarter of a map.
+
+    GDAL cannot read some parts of a reversed view of it. A smaller one has no such parts.
+    """
+    path = tmp_path_factory.mktemp("large") / "large.nc"
+    store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+    root = store.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    axes = {"lat": 89.5 - np.arange(180.0), "lon": -179.5 + np.arange(360.0)}
+    values = np.arange(2.0 * 180 * 360).reshape(2, 180, 360)
+    dims = [root.CreateDimension("t", None, None, 2)]
+    for axis, (name, labels) in enumerate(axes.items(), start=1):
+        if name in request.param:
+            labels, values = labels[::-1], np.flip(values, axis)
+        dims.append(root.CreateDimension(name, None, None, labels.size))
+        array = root.CreateMDArray(name, dims[-1:], number)
+        array.SetUnit("degrees_north" if name == "lat" else "degrees_east")
+        array.Write(labels.copy())
+    root.CreateMDArray("v", dims, number, ["BLOCKSIZE=1,90,180"]).Write(values.copy())
+    return path
+
+
+@pytest.mark.parametrize("declared", [None, 4258], ids=["axes", "set_crs"])
+@pytest.mark.parametrize("mask", ["a box", "a polygon in metres"])
+def test_a_crop_of_most_of_a_chunked_variable(large_file, declared, mask):
+    """It is read into memory first, also when a CRS was set on it."""
+    variable = NetCDF.read_file(large_file).get_variable("v")
+    if declared is not None:
+        variable.spatial.set_crs(epsg=declared)
+    box = (-170.0, -80.0, 170.0, 80.0)
+    if mask == "a box":
+        cropped = variable.crop(bbox=box, epsg=variable.epsg, touch=False)
+    else:
+        area = FeatureCollection.from_bbox(box, epsg=variable.epsg)
+        cropped = variable.crop(mask=area.to_crs(3857), touch=False)
+    cells = np.arange(2.0 * 180 * 360).reshape(2, 180, 360)[:, 10:170, 10:350]
+    np.testing.assert_array_equal(cropped.read_array(), cells)
