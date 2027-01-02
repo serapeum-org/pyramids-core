@@ -44,14 +44,6 @@ jobs:
               && '["ubuntu-latest","windows-latest"]'
               || '["ubuntu-latest","windows-latest","macos-15"]') }}
         environment: [py311, py312, py313, py314, py315]  # python-matrix
-        # A pull request runs only the oldest and the newest Python on Windows, the slowest system here. In
-        # 223 failed pull request runs, no failure showed only on Windows with a Python in between. Linux
-        # runs all of them, and so does main on every system.
-        exclude: ${{ fromJSON(github.event_name == 'pull_request'
-              && '[{"os":"windows-latest","environment":"py312"},
-                   {"os":"windows-latest","environment":"py313"},
-                   {"os":"windows-latest","environment":"py314"}]'
-              || '[]') }}
 
     steps:
       # No fetch-depth: the test suite reads the working tree, not git history.
