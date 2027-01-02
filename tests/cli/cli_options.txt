@@ -1,0 +1,1832 @@
+ --config: default None
+ --format: default None
+ --no-config: default False
+ --progress: default False
+ -V: default '==SUPPRESS=='
+ -q: default False
+collection align --date-format: default None
+collection align --member-glob: default '*'
+collection align --overwrite: default False
+collection align --reference: required
+collection align --resampling: default 'nearest neighbor'
+collection align --source: default 'files'
+collection analytics anomaly --climatology: default 'month'
+collection analytics anomaly --date-format: default None
+collection analytics anomaly --driver: default 'geotiff'
+collection analytics anomaly --member-glob: default '*'
+collection analytics anomaly --no-z: default True
+collection analytics anomaly --overwrite: default False
+collection analytics anomaly --source: default 'files'
+collection analytics anomaly --times: default None
+collection analytics argmax --date-format: default None
+collection analytics argmax --member-glob: default '*'
+collection analytics argmax --overwrite: default False
+collection analytics argmax --source: default 'files'
+collection analytics argmin --date-format: default None
+collection analytics argmin --member-glob: default '*'
+collection analytics argmin --overwrite: default False
+collection analytics argmin --source: default 'files'
+collection analytics bfill --date-format: default None
+collection analytics bfill --driver: default 'geotiff'
+collection analytics bfill --limit: default None
+collection analytics bfill --member-glob: default '*'
+collection analytics bfill --overwrite: default False
+collection analytics bfill --source: default 'files'
+collection analytics cumprod --date-format: default None
+collection analytics cumprod --driver: default 'geotiff'
+collection analytics cumprod --member-glob: default '*'
+collection analytics cumprod --no-skipna: default True
+collection analytics cumprod --overwrite: default False
+collection analytics cumprod --source: default 'files'
+collection analytics cumsum --date-format: default None
+collection analytics cumsum --driver: default 'geotiff'
+collection analytics cumsum --member-glob: default '*'
+collection analytics cumsum --no-skipna: default True
+collection analytics cumsum --overwrite: default False
+collection analytics cumsum --source: default 'files'
+collection analytics cumulative-integrate --date-format: default None
+collection analytics cumulative-integrate --driver: default 'geotiff'
+collection analytics cumulative-integrate --member-glob: default '*'
+collection analytics cumulative-integrate --overwrite: default False
+collection analytics cumulative-integrate --source: default 'files'
+collection analytics cumulative-integrate --times: default None
+collection analytics diff --date-format: default None
+collection analytics diff --driver: default 'geotiff'
+collection analytics diff --member-glob: default '*'
+collection analytics diff --n: default 1
+collection analytics diff --overwrite: default False
+collection analytics diff --source: default 'files'
+collection analytics differentiate --date-format: default None
+collection analytics differentiate --driver: default 'geotiff'
+collection analytics differentiate --member-glob: default '*'
+collection analytics differentiate --overwrite: default False
+collection analytics differentiate --source: default 'files'
+collection analytics differentiate --times: default None
+collection analytics dropna --date-format: default None
+collection analytics dropna --driver: default 'geotiff'
+collection analytics dropna --how: default 'any'
+collection analytics dropna --member-glob: default '*'
+collection analytics dropna --overwrite: default False
+collection analytics dropna --source: default 'files'
+collection analytics ffill --date-format: default None
+collection analytics ffill --driver: default 'geotiff'
+collection analytics ffill --limit: default None
+collection analytics ffill --member-glob: default '*'
+collection analytics ffill --overwrite: default False
+collection analytics ffill --source: default 'files'
+collection analytics harmonic --date-format: default None
+collection analytics harmonic --member-glob: default '*'
+collection analytics harmonic --n-harmonics: default 2
+collection analytics harmonic --overwrite: default False
+collection analytics harmonic --period: default 365.25
+collection analytics harmonic --source: default 'files'
+collection analytics harmonic --times: default None
+collection analytics idxmax --date-format: default None
+collection analytics idxmax --member-glob: default '*'
+collection analytics idxmax --overwrite: default False
+collection analytics idxmax --source: default 'files'
+collection analytics idxmax --times: default None
+collection analytics idxmin --date-format: default None
+collection analytics idxmin --member-glob: default '*'
+collection analytics idxmin --overwrite: default False
+collection analytics idxmin --source: default 'files'
+collection analytics idxmin --times: default None
+collection analytics integrate --date-format: default None
+collection analytics integrate --member-glob: default '*'
+collection analytics integrate --overwrite: default False
+collection analytics integrate --source: default 'files'
+collection analytics integrate --times: default None
+collection analytics interp --date-format: default None
+collection analytics interp --driver: default 'geotiff'
+collection analytics interp --member-glob: default '*'
+collection analytics interp --new-times: required
+collection analytics interp --overwrite: default False
+collection analytics interp --source: default 'files'
+collection analytics interp --times: default None
+collection analytics interpolate-na --date-format: default None
+collection analytics interpolate-na --driver: default 'geotiff'
+collection analytics interpolate-na --limit: default None
+collection analytics interpolate-na --member-glob: default '*'
+collection analytics interpolate-na --method: default 'linear'
+collection analytics interpolate-na --overwrite: default False
+collection analytics interpolate-na --source: default 'files'
+collection analytics interpolate-na --times: default None
+collection analytics mann-kendall --alpha: default 0.05
+collection analytics mann-kendall --date-format: default None
+collection analytics mann-kendall --member-glob: default '*'
+collection analytics mann-kendall --overwrite: default False
+collection analytics mann-kendall --source: default 'files'
+collection analytics mann-kendall --times: default None
+collection analytics pad --after: default 0
+collection analytics pad --before: default 0
+collection analytics pad --constant-values: default nan
+collection analytics pad --date-format: default None
+collection analytics pad --driver: default 'geotiff'
+collection analytics pad --member-glob: default '*'
+collection analytics pad --overwrite: default False
+collection analytics pad --source: default 'files'
+collection analytics polyfit --date-format: default None
+collection analytics polyfit --deg: required
+collection analytics polyfit --member-glob: default '*'
+collection analytics polyfit --overwrite: default False
+collection analytics polyfit --source: default 'files'
+collection analytics polyfit --times: default None
+collection analytics rank --date-format: default None
+collection analytics rank --driver: default 'geotiff'
+collection analytics rank --member-glob: default '*'
+collection analytics rank --overwrite: default False
+collection analytics rank --pct: default False
+collection analytics rank --source: default 'files'
+collection analytics rolling --center: default False
+collection analytics rolling --date-format: default None
+collection analytics rolling --driver: default 'geotiff'
+collection analytics rolling --how: default 'mean'
+collection analytics rolling --member-glob: default '*'
+collection analytics rolling --min-periods: default None
+collection analytics rolling --overwrite: default False
+collection analytics rolling --source: default 'files'
+collection analytics rolling --window: required
+collection analytics rolling-exp --alpha: required
+collection analytics rolling-exp --date-format: default None
+collection analytics rolling-exp --driver: default 'geotiff'
+collection analytics rolling-exp --how: default 'mean'
+collection analytics rolling-exp --member-glob: default '*'
+collection analytics rolling-exp --overwrite: default False
+collection analytics rolling-exp --source: default 'files'
+collection analytics shift --date-format: default None
+collection analytics shift --driver: default 'geotiff'
+collection analytics shift --fill-value: default nan
+collection analytics shift --member-glob: default '*'
+collection analytics shift --overwrite: default False
+collection analytics shift --periods: default 1
+collection analytics shift --source: default 'files'
+collection analytics weighted --date-format: default None
+collection analytics weighted --how: default 'mean'
+collection analytics weighted --member-glob: default '*'
+collection analytics weighted --overwrite: default False
+collection analytics weighted --source: default 'files'
+collection analytics weighted --weights: required
+collection animate --band: default 0
+collection animate --date-format: default None
+collection animate --fps: default 2
+collection animate --member-glob: default '*'
+collection animate --overwrite: default False
+collection animate --source: default 'files'
+collection clip --date-format: default None
+collection clip --lower: default None
+collection clip --member-glob: default '*'
+collection clip --overwrite: default False
+collection clip --source: default 'files'
+collection clip --upper: default None
+collection crop --bbox: default None
+collection crop --date-format: default None
+collection crop --epsg: default None
+collection crop --mask: default None
+collection crop --member-glob: default '*'
+collection crop --no-touch: default True
+collection crop --overwrite: default False
+collection crop --source: default 'files'
+collection export cog --date-format: default None
+collection export cog --member-glob: default '*'
+collection export cog --name: default 'slice'
+collection export cog --overwrite: default False
+collection export cog --pattern: default '{name}_{i:04d}.tif'
+collection export cog --source: default 'files'
+collection export file --band: default 0
+collection export file --date-format: default None
+collection export file --driver: default 'geotiff'
+collection export file --member-glob: default '*'
+collection export file --overwrite: default False
+collection export file --source: default 'files'
+collection export kerchunk --concat-dim: default 'time'
+collection export kerchunk --date-format: default None
+collection export kerchunk --member-glob: default '*'
+collection export kerchunk --overwrite: default False
+collection export kerchunk --source: default 'files'
+collection export netcdf --date-format: default None
+collection export netcdf --member-glob: default '*'
+collection export netcdf --no-var-per-band: default True
+collection export netcdf --overwrite: default False
+collection export netcdf --source: default 'files'
+collection export netcdf --time-dim: default 'time'
+collection export zarr --date-format: default None
+collection export zarr --member-glob: default '*'
+collection export zarr --mode: default 'w'
+collection export zarr --overwrite: default False
+collection export zarr --source: default 'files'
+collection import point --bands: required
+collection import point --collection: required
+collection import point --edge-size: required
+collection import point --end: required
+collection import point --lat: required
+collection import point --lon: required
+collection import point --no-align: default True
+collection import point --overwrite: default False
+collection import point --query: default None
+collection import point --resolution: required
+collection import point --stac: default None
+collection import point --start: required
+collection import point --units: default 'px'
+collection import stac --asset: required
+collection import stac --bbox: default None
+collection import stac --groupby: default None
+collection import stac --max-items: default None
+collection import stac --overwrite: default False
+collection info --date-format: default None
+collection info --json: default False
+collection info --member-glob: default '*'
+collection info --source: default 'files'
+collection merge --bbox-crs: default None
+collection merge --bbox: default None
+collection merge --date-format: default None
+collection merge --member-glob: default '*'
+collection merge --method: default 'last'
+collection merge --nodata: default None
+collection merge --overwrite: default False
+collection merge --source: default 'files'
+collection plot --band: default 0
+collection plot --date-format: default None
+collection plot --fps: default 2
+collection plot --member-glob: default '*'
+collection plot --overwrite: default False
+collection plot --source: default 'files'
+collection reduce --date-format: default None
+collection reduce --member-glob: default '*'
+collection reduce --overwrite: default False
+collection reduce --reduce: required
+collection reduce --source: default 'files'
+collection reproject --crs: required
+collection reproject --date-format: default None
+collection reproject --maintain-alignment: default False
+collection reproject --member-glob: default '*'
+collection reproject --overwrite: default False
+collection reproject --resampling: default 'nearest neighbor'
+collection reproject --source: default 'files'
+collection resample --date-format: default None
+collection resample --freq: required
+collection resample --member-glob: default '*'
+collection resample --no-skipna: default True
+collection resample --op: default 'mean'
+collection resample --overwrite: default False
+collection resample --pattern: default 'window_{i:04d}.tif'
+collection resample --q: default None
+collection resample --source: default 'files'
+collection resample --times: default None
+fetch ogc-coverages --auth: default None
+fetch ogc-coverages --bbox: required
+fetch ogc-coverages --coverage-crs: default None
+fetch ogc-coverages --coverage: required
+fetch ogc-coverages --output-crs: default None
+fetch ogc-coverages --overwrite: default False
+fetch ogc-coverages --resample: default None
+fetch ogc-coverages --resolution: default None
+fetch ogc-coverages --timeout: default None
+fetch wcs --auth: default None
+fetch wcs --bbox: required
+fetch wcs --coverage-crs: default None
+fetch wcs --coverage: required
+fetch wcs --crs: default None
+fetch wcs --output-crs: default None
+fetch wcs --overwrite: default False
+fetch wcs --resample: default None
+fetch wcs --resolution: default None
+fetch wcs --timeout: default None
+fetch wcs --version: default None
+fetch wcs --wcs-format: default None
+fetch wfs --auth: default None
+fetch wfs --bbox: default None
+fetch wfs --driver: default None
+fetch wfs --output-crs: default None
+fetch wfs --overwrite: default False
+fetch wfs --timeout: default None
+fetch wfs --typename: required
+fetch wfs --version: default None
+fetch wms --auth: default None
+fetch wms --bbox: required
+fetch wms --crs: default None
+fetch wms --layers: required
+fetch wms --output-crs: default None
+fetch wms --overwrite: default False
+fetch wms --resample: default None
+fetch wms --resolution: default None
+fetch wms --size: default None
+fetch wms --timeout: default None
+fetch wms --version: default None
+fetch wmts --auth: default None
+fetch wmts --bbox: required
+fetch wmts --crs: default None
+fetch wmts --layer-crs: default None
+fetch wmts --layer: required
+fetch wmts --output-crs: default None
+fetch wmts --overwrite: default False
+fetch wmts --resample: default None
+fetch wmts --resolution: default None
+fetch wmts --tile-matrix-set: default None
+fetch wmts --timeout: default None
+mesh advanced active-mask --json: default False
+mesh advanced active-mask --output: default None
+mesh advanced active-mask --overwrite: default False
+mesh advanced argmax --no-skipna: default True
+mesh advanced argmax --overwrite: default False
+mesh advanced argmin --no-skipna: default True
+mesh advanced argmin --overwrite: default False
+mesh advanced assign-coords --overwrite: default False
+mesh advanced assign-coords --time: required
+mesh advanced bfill --dim: default None
+mesh advanced bfill --limit: default None
+mesh advanced bfill --overwrite: default False
+mesh advanced coarsen --boundary: default 'exact'
+mesh advanced coarsen --how: default 'mean'
+mesh advanced coarsen --no-skipna: default True
+mesh advanced coarsen --overwrite: default False
+mesh advanced coarsen --q: default None
+mesh advanced coarsen --var: default None
+mesh advanced coarsen --window: required
+mesh advanced collapse-layer --layer: required
+mesh advanced collapse-layer --location: default 'face'
+mesh advanced collapse-layer --overwrite: default False
+mesh advanced connected-components --json: default False
+mesh advanced connected-components --output: default None
+mesh advanced connected-components --overwrite: default False
+mesh advanced cumprod --no-skipna: default True
+mesh advanced cumprod --overwrite: default False
+mesh advanced cumsum --no-skipna: default True
+mesh advanced cumsum --overwrite: default False
+mesh advanced cumulative --how: default 'sum'
+mesh advanced cumulative --overwrite: default False
+mesh advanced cumulative-integrate --overwrite: default False
+mesh advanced cumulative-integrate --var: default None
+mesh advanced diff --label: default 'upper'
+mesh advanced diff --n: default 1
+mesh advanced diff --overwrite: default False
+mesh advanced differentiate --overwrite: default False
+mesh advanced differentiate --var: default None
+mesh advanced drop-dims --dims: required
+mesh advanced drop-dims --errors: default 'raise'
+mesh advanced drop-dims --overwrite: default False
+mesh advanced drop-duplicates --overwrite: default False
+mesh advanced drop-isel --indices: required
+mesh advanced drop-isel --overwrite: default False
+mesh advanced drop-sel --overwrite: default False
+mesh advanced drop-sel --values: required
+mesh advanced drop-variables --names: required
+mesh advanced drop-variables --overwrite: default False
+mesh advanced dropna --dim: default None
+mesh advanced dropna --how: default 'any'
+mesh advanced dropna --overwrite: default False
+mesh advanced dropna --thresh: default None
+mesh advanced ffill --dim: default None
+mesh advanced ffill --limit: default None
+mesh advanced ffill --overwrite: default False
+mesh advanced get --json: default False
+mesh advanced groupby-bins --bins: required
+mesh advanced groupby-bins --how: default 'mean'
+mesh advanced groupby-bins --no-include-lowest: default True
+mesh advanced groupby-bins --no-right: default True
+mesh advanced groupby-bins --no-skipna: default True
+mesh advanced groupby-bins --overwrite: default False
+mesh advanced groupby-bins --q: default None
+mesh advanced idxmax --no-skipna: default True
+mesh advanced idxmax --overwrite: default False
+mesh advanced idxmin --no-skipna: default True
+mesh advanced idxmin --overwrite: default False
+mesh advanced integrate --overwrite: default False
+mesh advanced integrate --var: default None
+mesh advanced interp --method: default 'linear'
+mesh advanced interp --overwrite: default False
+mesh advanced interp --time: required
+mesh advanced items --json: default False
+mesh advanced keys --json: default False
+mesh advanced masked-values --json: default False
+mesh advanced masked-values --output: default None
+mesh advanced masked-values --overwrite: default False
+mesh advanced pad --mode: default 'constant'
+mesh advanced pad --overwrite: default False
+mesh advanced pad --value: default None
+mesh advanced pad --width: required
+mesh advanced rank --overwrite: default False
+mesh advanced rank --pct: default False
+mesh advanced rank --var: default None
+mesh advanced reduce --groupby: default None
+mesh advanced reduce --how: default 'mean'
+mesh advanced reduce --min-count: default 0
+mesh advanced reduce --no-skipna: default True
+mesh advanced reduce --overwrite: default False
+mesh advanced reduce --q: default None
+mesh advanced rename-dims --map: required
+mesh advanced rename-dims --overwrite: default False
+mesh advanced rename-variable --new: required
+mesh advanced rename-variable --old: required
+mesh advanced rename-variable --overwrite: default False
+mesh advanced reset-coords --names: default None
+mesh advanced reset-coords --overwrite: default False
+mesh advanced rolling --center: default False
+mesh advanced rolling --dim: default None
+mesh advanced rolling --how: default 'mean'
+mesh advanced rolling --min-periods: default None
+mesh advanced rolling --overwrite: default False
+mesh advanced rolling --q: default None
+mesh advanced rolling --window: required
+mesh advanced rolling-exp --alpha: required
+mesh advanced rolling-exp --how: default 'mean'
+mesh advanced rolling-exp --overwrite: default False
+mesh advanced set-coords --names: required
+mesh advanced set-coords --overwrite: default False
+mesh advanced set-crs --crs: default None
+mesh advanced set-crs --epsg: default None
+mesh advanced set-crs --overwrite: default False
+mesh advanced shift --overwrite: default False
+mesh advanced shift --periods: default 1
+mesh advanced sortby --descending: default True
+mesh advanced sortby --overwrite: default False
+mesh advanced sparse-adjacency --json: default False
+mesh advanced sparse-adjacency --kind: default 'face'
+mesh advanced sparse-adjacency --output: default None
+mesh advanced sparse-adjacency --overwrite: default False
+mesh advanced squeeze --overwrite: default False
+mesh advanced thin --overwrite: default False
+mesh advanced thin --step: required
+mesh advanced update --other: required
+mesh advanced update --overwrite: default False
+mesh advanced values --json: default False
+mesh advanced with-variable --data: required
+mesh advanced with-variable --location: default 'face'
+mesh advanced with-variable --name: required
+mesh advanced with-variable --nodata: default None
+mesh advanced with-variable --overwrite: default False
+mesh analysis anomaly --climatology: default 'month'
+mesh analysis anomaly --no-z: default True
+mesh analysis anomaly --overwrite: default False
+mesh analysis anomaly --var: default None
+mesh analysis aspect --overwrite: default False
+mesh analysis aspect --var: default None
+mesh analysis binary-dilation --border-value: default False
+mesh analysis binary-dilation --iterations: default 1
+mesh analysis binary-dilation --overwrite: default False
+mesh analysis binary-dilation --var: default None
+mesh analysis binary-erosion --border-value: default False
+mesh analysis binary-erosion --iterations: default 1
+mesh analysis binary-erosion --overwrite: default False
+mesh analysis binary-erosion --var: default None
+mesh analysis cluster --lower: required
+mesh analysis cluster --overwrite: default False
+mesh analysis cluster --upper: required
+mesh analysis cluster --var: default None
+mesh analysis combine --op: required
+mesh analysis combine --overwrite: default False
+mesh analysis combine --var: default None
+mesh analysis contour --driver: default None
+mesh analysis contour --levels: default None
+mesh analysis contour --overwrite: default False
+mesh analysis contour --var: default None
+mesh analysis count-domain-cells --json: default False
+mesh analysis count-domain-cells --var: default None
+mesh analysis curvefit --model: required
+mesh analysis curvefit --overwrite: default False
+mesh analysis curvefit --p0: default None
+mesh analysis curvefit --var: default None
+mesh analysis domain-area --json: default False
+mesh analysis domain-area --unit: default None
+mesh analysis domain-area --var: default None
+mesh analysis extract-series --features: required
+mesh analysis extract-series --layout: default 'long'
+mesh analysis extract-series --overwrite: default False
+mesh analysis extract-series --var: required
+mesh analysis focal-mean --overwrite: default False
+mesh analysis focal-mean --rings: default 1
+mesh analysis focal-mean --var: default None
+mesh analysis focal-reduce --overwrite: default False
+mesh analysis focal-reduce --reducer: required
+mesh analysis focal-reduce --rings: default 1
+mesh analysis focal-reduce --var: default None
+mesh analysis focal-std --overwrite: default False
+mesh analysis focal-std --rings: default 1
+mesh analysis focal-std --var: default None
+mesh analysis footprint --driver: default None
+mesh analysis footprint --json: default False
+mesh analysis footprint --output: default None
+mesh analysis footprint --overwrite: default False
+mesh analysis footprint --var: default None
+mesh analysis harmonic --n-harmonics: default 2
+mesh analysis harmonic --overwrite: default False
+mesh analysis harmonic --period: default 365.25
+mesh analysis harmonic --var: default None
+mesh analysis hillshade --altitude: default 45.0
+mesh analysis hillshade --azimuth: default 315.0
+mesh analysis hillshade --overwrite: default False
+mesh analysis hillshade --var: default None
+mesh analysis histogram --bins: default 256
+mesh analysis histogram --json: default False
+mesh analysis histogram --output: default None
+mesh analysis histogram --overwrite: default False
+mesh analysis histogram --range: default None
+mesh analysis histogram --var: default None
+mesh analysis mann-kendall --alpha: default 0.05
+mesh analysis mann-kendall --overwrite: default False
+mesh analysis mann-kendall --var: default None
+mesh analysis polyfit --overwrite: default False
+mesh analysis polyfit --var: default None
+mesh analysis polyfit -d: required
+mesh analysis proximity --overwrite: default False
+mesh analysis proximity --target-faces: required
+mesh analysis sample --json: default False
+mesh analysis sample --method: default 'contains'
+mesh analysis sample --output: default None
+mesh analysis sample --overwrite: default False
+mesh analysis sample --time-index: default 0
+mesh analysis sample --var: required
+mesh analysis sample --x: required
+mesh analysis sample --y: required
+mesh analysis sample-line --coords: required
+mesh analysis sample-line --json: default False
+mesh analysis sample-line --output: default None
+mesh analysis sample-line --overwrite: default False
+mesh analysis sample-line --var: default None
+mesh analysis sample-point --json: default False
+mesh analysis sample-point --output: default None
+mesh analysis sample-point --overwrite: default False
+mesh analysis sample-point --var: default None
+mesh analysis sample-point --x: required
+mesh analysis sample-point --y: required
+mesh analysis sample-random --json: default False
+mesh analysis sample-random --n: required
+mesh analysis sample-random --output: default None
+mesh analysis sample-random --overwrite: default False
+mesh analysis sample-random --seed: default None
+mesh analysis sample-random --var: default None
+mesh analysis sieve --overwrite: default False
+mesh analysis sieve --threshold: required
+mesh analysis sieve --var: default None
+mesh analysis slope --overwrite: default False
+mesh analysis slope --units: default 'degrees'
+mesh analysis slope --var: default None
+mesh analysis stats --json: default False
+mesh analysis stats --output: default None
+mesh analysis stats --overwrite: default False
+mesh analysis weighted --how: default 'mean'
+mesh analysis weighted --json: default False
+mesh analysis weighted --q: default None
+mesh analysis weighted --time-index: default 0
+mesh analysis weighted --var: required
+mesh analysis zonal-stats --json: default False
+mesh analysis zonal-stats --output: default None
+mesh analysis zonal-stats --overwrite: default False
+mesh analysis zonal-stats --stats: default ['mean']
+mesh analysis zonal-stats --time-index: default 0
+mesh analysis zonal-stats --unweighted: default False
+mesh analysis zonal-stats --var: required
+mesh attrs del-attr --name: required
+mesh attrs del-attr --overwrite: default False
+mesh attrs set-attr --name: required
+mesh attrs set-attr --overwrite: default False
+mesh attrs set-attr --value: required
+mesh convert --driver: default None
+mesh convert --location: default 'face'
+mesh convert --overwrite: default False
+mesh convert --var: default None
+mesh export attach-data --data: required
+mesh export attach-data --driver: default None
+mesh export attach-data --no-lazy: default True
+mesh export attach-data --overwrite: default False
+mesh export burn --fill: default None
+mesh export burn --geometry: required
+mesh export burn --name: default 'burned'
+mesh export burn --no-all-touched: default True
+mesh export burn --overwrite: default False
+mesh export burn --value: required
+mesh export bytes --overwrite: default False
+mesh export crs --epsg: required
+mesh export crs --overwrite: default False
+mesh export dataframe --dropna: default False
+mesh export dataframe --overwrite: default False
+mesh export dataframe --variables: default None
+mesh export dataset --bounds: default None
+mesh export dataset --cell-size: required
+mesh export dataset --epsg: default None
+mesh export dataset --method: default 'nearest'
+mesh export dataset --nodata: default -9999.0
+mesh export dataset --overwrite: default False
+mesh export dataset --var: required
+mesh export file --driver: default None
+mesh export file --overwrite: default False
+mesh export geodataframe --driver: default None
+mesh export geodataframe --location: default 'face'
+mesh export geodataframe --overwrite: default False
+mesh export geodataframe --var: default None
+mesh export image --cell-size: default None
+mesh export image --cmap: default 'viridis'
+mesh export image --method: default 'nearest'
+mesh export image --overwrite: default False
+mesh export image --var: default None
+mesh export location --location: required
+mesh export location --overwrite: default False
+mesh export location --var: default None
+mesh export polygonize --decimals: default None
+mesh export polygonize --driver: default None
+mesh export polygonize --overwrite: default False
+mesh export polygonize --var: default None
+mesh export regrid --method: default 'overlap'
+mesh export regrid --overwrite: default False
+mesh export regrid --target: required
+mesh export regrid --var: default None
+mesh export reproject --epsg: required
+mesh export reproject --overwrite: default False
+mesh export voronoi-polygons --driver: default None
+mesh export voronoi-polygons --overwrite: default False
+mesh export zarr --overwrite: default False
+mesh extract --like: required
+mesh extract --method: default 'nearest'
+mesh extract --overwrite: default False
+mesh extract --var: default None
+mesh info --json: default False
+mesh inspect aspect-ratios --json: default False
+mesh inspect aspect-ratios --output: default None
+mesh inspect aspect-ratios --overwrite: default False
+mesh inspect bounding-polygon --driver: default None
+mesh inspect bounding-polygon --overwrite: default False
+mesh inspect circumcenters --driver: default None
+mesh inspect circumcenters --overwrite: default False
+mesh inspect dim-values --dim: required
+mesh inspect dim-values --json: default False
+mesh inspect exterior-edges --driver: default None
+mesh inspect exterior-edges --overwrite: default False
+mesh inspect exterior-faces --driver: default None
+mesh inspect exterior-faces --overwrite: default False
+mesh inspect mesh-names --driver: default None
+mesh inspect mesh-names --json: default False
+mesh inspect summary --ddof: default 0
+mesh inspect summary --json: default False
+mesh inspect summary --metrics: default ['count', 'min', 'max', 'mean', 'std']
+mesh inspect summary --no-skipna: default False
+mesh inspect summary --variables: default None
+mesh interp convert-calendar --align-on: default 'date'
+mesh interp convert-calendar --calendar: required
+mesh interp convert-calendar --overwrite: default False
+mesh interp convert-units --overwrite: default False
+mesh interp convert-units --to: required
+mesh interp convert-units --var: default None
+mesh interp fill-na-spatial --max-distance: default None
+mesh interp fill-na-spatial --overwrite: default False
+mesh interp fill-na-spatial --var: default None
+mesh interp fillna --overwrite: default False
+mesh interp fillna --value: required
+mesh interp fillna --var: default None
+mesh interp interp-calendar --overwrite: default False
+mesh interp interp-calendar --target: required
+mesh interp interp-like --other: required
+mesh interp interp-like --overwrite: default False
+mesh interp interp-time --bounds: default 'nan'
+mesh interp interp-time --method: default 'linear'
+mesh interp interp-time --overwrite: default False
+mesh interp interp-time --time: required
+mesh interp interpolate-na --dim: default None
+mesh interp interpolate-na --limit: default None
+mesh interp interpolate-na --method: default 'linear'
+mesh interp interpolate-na --no-use-coordinate: default True
+mesh interp interpolate-na --overwrite: default False
+mesh interp laplace-interpolate --direct-solve: default False
+mesh interp laplace-interpolate --no-weights: default True
+mesh interp laplace-interpolate --overwrite: default False
+mesh interp laplace-interpolate --var: default None
+mesh interp resample --freq: required
+mesh interp resample --how: default 'mean'
+mesh interp resample --no-skipna: default True
+mesh interp resample --overwrite: default False
+mesh interp resample --q: default None
+mesh join concat --inputs: required
+mesh join concat --overwrite: default False
+mesh join merge --compat: default 'no_conflicts'
+mesh join merge --inputs: required
+mesh join merge --overwrite: default False
+mesh plot animate --dpi: default 100
+mesh plot animate --interval: default 200
+mesh plot animate --overwrite: default False
+mesh plot animate --var: default None
+mesh plot plot --basemap: default None
+mesh plot plot --cmap: default 'viridis'
+mesh plot plot --dpi: default 150
+mesh plot plot --overwrite: default False
+mesh plot plot --title: default None
+mesh plot plot --var: required
+mesh plot plot-histogram --bins: default 15
+mesh plot plot-histogram --dpi: default 150
+mesh plot plot-histogram --overwrite: default False
+mesh plot plot-histogram --var: default None
+mesh plot plot-outline --basemap: default None
+mesh plot plot-outline --dpi: default 150
+mesh plot plot-outline --overwrite: default False
+mesh plot plot-vector-field --dpi: default 150
+mesh plot plot-vector-field --kind: default 'quiver'
+mesh plot plot-vector-field --overwrite: default False
+mesh plot plot-vector-field --thin: default None
+mesh plot plot-vector-field --time-index: default 0
+mesh plot plot-vector-field --u: required
+mesh plot plot-vector-field --v: required
+mesh read arrays --data-location: default None
+mesh read arrays --data: default None
+mesh read arrays --epsg: default 4326
+mesh read arrays --mesh-name: default 'mesh2d'
+mesh read arrays --overwrite: default False
+mesh read bytes --overwrite: default False
+mesh read bytes --stdin: default False
+mesh read bytes --suffix: default '.nc'
+mesh read combine-partitions --global-id: default None
+mesh read combine-partitions --node-tol: default None
+mesh read combine-partitions --overwrite: default False
+mesh read combine-partitions --owner: default None
+mesh read geodataframe --mesh-name: default 'mesh2d'
+mesh read geodataframe --overwrite: default False
+mesh read mesh1d --data-location: default None
+mesh read mesh1d --data: default None
+mesh read mesh1d --directed: default False
+mesh read mesh1d --epsg: default 4326
+mesh read mesh1d --mesh-name: default 'mesh1d'
+mesh read mesh1d --overwrite: default False
+mesh read open-mf --driver: default None
+mesh read open-mf --mesh-name: default None
+mesh read open-mf --no-sort: default False
+mesh read open-mf --overwrite: default False
+mesh read read-all --driver: default None
+mesh read read-all --eager: default False
+mesh read read-all --overwrite: default False
+mesh read structured --band-names: default None
+mesh read structured --mesh-name: default 'mesh2d'
+mesh read structured --overwrite: default False
+mesh read zarr --overwrite: default False
+mesh select clip --lower: default None
+mesh select clip --overwrite: default False
+mesh select clip --upper: default None
+mesh select clip --var: default None
+mesh select clip-values --lower: default None
+mesh select clip-values --overwrite: default False
+mesh select clip-values --upper: default None
+mesh select clip-values --var: default None
+mesh select crop --bbox: default None
+mesh select crop --epsg: default None
+mesh select crop --mask: default None
+mesh select crop --no-touch: default True
+mesh select crop --overwrite: default False
+mesh select head --n: default 5
+mesh select head --overwrite: default False
+mesh select isel --element: default None
+mesh select isel --overwrite: default False
+mesh select isel --time: default None
+mesh select isel-layer --index: required
+mesh select isel-layer --overwrite: default False
+mesh select isel-time --index: required
+mesh select isel-time --overwrite: default False
+mesh select isel-time-range --overwrite: default False
+mesh select isel-time-range --start: required
+mesh select isel-time-range --stop: required
+mesh select sel --method: default None
+mesh select sel --overwrite: default False
+mesh select sel --time: required
+mesh select sel --tolerance: default None
+mesh select sel-layer --overwrite: default False
+mesh select sel-layer --value: required
+mesh select subset-by-bounds --bbox: required
+mesh select subset-by-bounds --overwrite: default False
+mesh select tail --n: default 5
+mesh select tail --overwrite: default False
+mesh select where --cond: required
+mesh select where --other: default nan
+mesh select where --overwrite: default False
+mesh select where --var: default None
+nc advanced argmax --dim: required
+nc advanced argmax --no-skipna: default True
+nc advanced argmax --overwrite: default False
+nc advanced argmin --dim: required
+nc advanced argmin --no-skipna: default True
+nc advanced argmin --overwrite: default False
+nc advanced assign-coords --coord: required
+nc advanced assign-coords --overwrite: default False
+nc advanced bfill --dim: required
+nc advanced bfill --limit: default None
+nc advanced bfill --overwrite: default False
+nc advanced broadcast-like --other: required
+nc advanced broadcast-like --overwrite: default False
+nc advanced coarsen --boundary: default 'exact'
+nc advanced coarsen --dim: required
+nc advanced coarsen --how: default 'mean'
+nc advanced coarsen --overwrite: default False
+nc advanced coarsen --q: default None
+nc advanced coarsen --window: required
+nc advanced cumprod --dim: required
+nc advanced cumprod --no-skipna: default True
+nc advanced cumprod --overwrite: default False
+nc advanced cumsum --dim: required
+nc advanced cumsum --no-skipna: default True
+nc advanced cumsum --overwrite: default False
+nc advanced cumulative --dim: required
+nc advanced cumulative --how: default 'sum'
+nc advanced cumulative --overwrite: default False
+nc advanced cumulative-integrate --dim: required
+nc advanced cumulative-integrate --overwrite: default False
+nc advanced diff --dim: required
+nc advanced diff --label: default 'upper'
+nc advanced diff --n: default 1
+nc advanced diff --overwrite: default False
+nc advanced differentiate --dim: required
+nc advanced differentiate --overwrite: default False
+nc advanced drop-dims --dims: required
+nc advanced drop-dims --errors: default 'raise'
+nc advanced drop-dims --overwrite: default False
+nc advanced drop-duplicates --dim: required
+nc advanced drop-duplicates --keep: default 'first'
+nc advanced drop-duplicates --overwrite: default False
+nc advanced drop-isel --index: required
+nc advanced drop-isel --overwrite: default False
+nc advanced drop-sel --errors: default 'raise'
+nc advanced drop-sel --label: required
+nc advanced drop-sel --overwrite: default False
+nc advanced expand-dims --dim: required
+nc advanced expand-dims --overwrite: default False
+nc advanced expand-dims --value: default None
+nc advanced expand-dims --var: required
+nc advanced ffill --dim: required
+nc advanced ffill --limit: default None
+nc advanced ffill --overwrite: default False
+nc advanced groupby-bins --bins: required
+nc advanced groupby-bins --dim: required
+nc advanced groupby-bins --how: default 'mean'
+nc advanced groupby-bins --overwrite: default False
+nc advanced idxmax --dim: required
+nc advanced idxmax --no-skipna: default True
+nc advanced idxmax --overwrite: default False
+nc advanced idxmin --dim: required
+nc advanced idxmin --no-skipna: default True
+nc advanced idxmin --overwrite: default False
+nc advanced integrate --dim: required
+nc advanced integrate --overwrite: default False
+nc advanced interp-like --method: default 'linear'
+nc advanced interp-like --overwrite: default False
+nc advanced interp-like --target: required
+nc advanced pad --mode: default 'constant'
+nc advanced pad --overwrite: default False
+nc advanced pad --value: default None
+nc advanced pad --width: required
+nc advanced rank --dim: required
+nc advanced rank --overwrite: default False
+nc advanced rank --pct: default False
+nc advanced rename-dims --map: required
+nc advanced rename-dims --overwrite: default False
+nc advanced reset-coords --names: default None
+nc advanced reset-coords --overwrite: default False
+nc advanced rolling --center: default False
+nc advanced rolling --dim: required
+nc advanced rolling --how: default 'mean'
+nc advanced rolling --overwrite: default False
+nc advanced rolling --window: required
+nc advanced rolling-exp --alpha: required
+nc advanced rolling-exp --dim: required
+nc advanced rolling-exp --how: default 'mean'
+nc advanced rolling-exp --overwrite: default False
+nc advanced set-coords --names: required
+nc advanced set-coords --overwrite: default False
+nc advanced shift --dim: required
+nc advanced shift --overwrite: default False
+nc advanced shift --periods: default 1
+nc advanced sortby --descending: default True
+nc advanced sortby --dim: required
+nc advanced sortby --overwrite: default False
+nc advanced sortby --var: default None
+nc advanced squeeze --dim: default None
+nc advanced squeeze --overwrite: default False
+nc advanced transpose --dims: default None
+nc advanced transpose --overwrite: default False
+nc advanced update --other: required
+nc advanced update --overwrite: default False
+nc advanced weighted --dims: default None
+nc advanced weighted --how: default 'mean'
+nc advanced weighted --overwrite: default False
+nc advanced weighted --q: default None
+nc advanced weighted --weights: required
+nc calc anomaly --climatology: default 'month'
+nc calc anomaly --dim: required
+nc calc anomaly --no-z: default True
+nc calc anomaly --overwrite: default False
+nc calc convert-calendar --align-on: default 'date'
+nc calc convert-calendar --calendar: required
+nc calc convert-calendar --dim: default 'time'
+nc calc convert-calendar --overwrite: default False
+nc calc curvefit --dim: required
+nc calc curvefit --model: required
+nc calc curvefit --overwrite: default False
+nc calc curvefit --p0: required
+nc calc harmonic --dim: required
+nc calc harmonic --n-harmonics: default 2
+nc calc harmonic --overwrite: default False
+nc calc harmonic --period: default 365.25
+nc calc interp --coord: required
+nc calc interp --method: default 'linear'
+nc calc interp --overwrite: default False
+nc calc interp-calendar --dim: default 'time'
+nc calc interp-calendar --overwrite: default False
+nc calc interp-calendar --target: required
+nc calc interpolate-na --dim: required
+nc calc interpolate-na --limit: default None
+nc calc interpolate-na --method: default 'linear'
+nc calc interpolate-na --overwrite: default False
+nc calc mann-kendall --alpha: default 0.05
+nc calc mann-kendall --dim: required
+nc calc mann-kendall --overwrite: default False
+nc calc polyfit --deg: required
+nc calc polyfit --dim: required
+nc calc polyfit --overwrite: default False
+nc calc reduce --dim: required
+nc calc reduce --groupby: default None
+nc calc reduce --how: default 'mean'
+nc calc reduce --overwrite: default False
+nc clip --lower: default None
+nc clip --overwrite: default False
+nc clip --upper: default None
+nc clip --var: required
+nc crop --bbox: required
+nc crop --overwrite: default False
+nc export combine-kerchunk --concat-dims: default ['time']
+nc export combine-kerchunk --identical-dims: default ['lat', 'lon']
+nc export combine-kerchunk --inline-threshold: default 500
+nc export combine-kerchunk --inputs: required
+nc export combine-kerchunk --overwrite: default False
+nc export convert --overwrite: default False
+nc export dataframe --dropna: default False
+nc export dataframe --overwrite: default False
+nc export dataframe --vars: default None
+nc export dict --data: default False
+nc export dict --json: default False
+nc export kerchunk --inline-threshold: default 500
+nc export kerchunk --overwrite: default False
+nc export kerchunk --vlen-encode: default 'embed'
+nc export zarr --overwrite: default False
+nc export zarr --var: required
+nc extract --overwrite: default False
+nc extract --var: required
+nc get-group --group: required
+nc get-group --overwrite: default False
+nc groups --json: default False
+nc import bytes --overwrite: default False
+nc import bytes --suffix: default '.nc'
+nc import concat --dim: required
+nc import concat --inputs: required
+nc import concat --overwrite: default False
+nc import dataframe --crs: default None
+nc import dataframe --index-col: required
+nc import dataframe --no-data-value: default None
+nc import dataframe --overwrite: default False
+nc import dataframe --vars: default None
+nc import dataframe --x: default None
+nc import dataframe --y: default None
+nc import dict --overwrite: default False
+nc import from-array --cell-size: default None
+nc import from-array --dim-name: default None
+nc import from-array --dim-values: default None
+nc import from-array --epsg: default None
+nc import from-array --geo: default None
+nc import from-array --overwrite: default False
+nc import from-array --top-left: default None
+nc import from-array --variable: default None
+nc import merge --compat: default 'no_conflicts'
+nc import merge --inputs: required
+nc import merge --overwrite: default False
+nc import open-mf --json: default False
+nc import open-mf --paths: required
+nc import open-mf --var: required
+nc info --full: default False
+nc info --json: default False
+nc inspect curvilinear-coords --json: default False
+nc inspect curvilinear-coords --output: default None
+nc inspect curvilinear-coords --overwrite: default False
+nc inspect curvilinear-coords --var: default None
+nc inspect del-attr --name: required
+nc inspect del-attr --overwrite: default False
+nc inspect dim-values --dim: required
+nc inspect dim-values --json: default False
+nc inspect metadata --json: default False
+nc inspect set-attr --name: required
+nc inspect set-attr --overwrite: default False
+nc inspect set-attr --value: required
+nc inspect summary --json: default False
+nc inspect summary --vars: default None
+nc inspect time-values --format: default '%Y-%m-%d'
+nc inspect time-values --json: default False
+nc inspect time-values --raw: default False
+nc inspect time-values --var: default 'time'
+nc list-vars --json: default False
+nc plot animate --dim: default 'time'
+nc plot animate --fps: default 2
+nc plot animate --overwrite: default False
+nc plot animate --var: required
+nc plot plot-histogram --dpi: default 150
+nc plot plot-histogram --overwrite: default False
+nc plot plot-histogram --var: required
+nc plot render --dpi: default 150
+nc plot render --kind: default 'auto'
+nc plot render --overwrite: default False
+nc plot render --title: default None
+nc plot render --var: required
+nc reproject --cell-size: default None
+nc reproject --crs: required
+nc reproject --method: default None
+nc reproject --overwrite: default False
+nc resample --cell-size: required
+nc resample --method: default None
+nc resample --overwrite: default False
+nc sel --overwrite: default False
+nc sel --time: required
+nc sel --var: default None
+nc select dropna --dim: required
+nc select dropna --how: default 'any'
+nc select dropna --overwrite: default False
+nc select dropna --thresh: default None
+nc select head --count: required
+nc select head --overwrite: default False
+nc select isel --drop: default False
+nc select isel --index: required
+nc select isel --overwrite: default False
+nc select subset --bbox: default None
+nc select subset --crs: default 'EPSG:4326'
+nc select subset --dim: default None
+nc select subset --overwrite: default False
+nc select subset --time: default None
+nc select subset --var: required
+nc select tail --count: required
+nc select tail --overwrite: default False
+nc select thin --overwrite: default False
+nc select thin --step: required
+nc vars add-var --overwrite: default False
+nc vars add-var --source: required
+nc vars add-var --var: default None
+nc vars crop-var --mask: required
+nc vars crop-var --no-touch: default False
+nc vars crop-var --overwrite: default False
+nc vars crop-var --var: required
+nc vars remove-var --overwrite: default False
+nc vars remove-var --var: required
+nc vars rename-var --new: required
+nc vars rename-var --old: required
+nc vars rename-var --overwrite: default False
+nc vars reproject-var --epsg: required
+nc vars reproject-var --method: default 'nearest neighbor'
+nc vars reproject-var --overwrite: default False
+nc vars reproject-var --var: required
+nc vars resample-var --cell-size: required
+nc vars resample-var --method: default 'nearest neighbor'
+nc vars resample-var --overwrite: default False
+nc vars resample-var --var: required
+nc vars set-var --overwrite: default False
+nc vars set-var --raster: required
+nc vars set-var --var: required
+plugins list --json: default False
+process apply --overwrite: default False
+process apply --set: default None
+process run --inputs: required
+process run --manifest: default None
+process run --max-workers: default None
+process run --on-error: default 'skip'
+process run --out: required
+process run --overwrite: default False
+process run --parallel: default False
+raster add-band --overwrite: default False
+raster add-band --source-band: default 0
+raster add-band --source: required
+raster add-band --unit: default None
+raster advanced band-color --json: default False
+raster advanced band-color --set: default None
+raster advanced band-units --json: default False
+raster advanced band-units --set: default None
+raster advanced blocks --band: default 0
+raster advanced blocks --json: default False
+raster advanced cell-coords --domain-only: default False
+raster advanced cell-coords --json: default False
+raster advanced cell-coords --location: default 'center'
+raster advanced checksum --band: default None
+raster advanced checksum --json: default False
+raster advanced color-table --from-csv: default None
+raster advanced color-table --json: default False
+raster advanced create-mask-band --overwrite: default False
+raster advanced create-mask-band --per-band: default False
+raster advanced geolocate --cell-size: default None
+raster advanced geolocate --overwrite: default False
+raster advanced geolocate --resampling: default 'nearest neighbor'
+raster advanced geolocate --to-crs: default None
+raster advanced get-attribute-table --band: default 0
+raster advanced get-attribute-table --json: default False
+raster advanced get-band-by-color --color: required
+raster advanced get-band-by-color --json: default False
+raster advanced get-mask --band: default 0
+raster advanced get-mask --overwrite: default False
+raster advanced mask-flags --band: default 0
+raster advanced mask-flags --json: default False
+raster advanced point --band: default None
+raster advanced point --json: default False
+raster advanced point --point-crs: default None
+raster advanced preview --band: default None
+raster advanced preview --max-size: default 1024
+raster advanced preview --overwrite: default False
+raster advanced preview --resampling: default 'bilinear'
+raster advanced read-masks --band: default None
+raster advanced read-masks --overwrite: default False
+raster advanced read-overview-array --band: default None
+raster advanced read-overview-array --json: default False
+raster advanced read-overview-array --overview-index: default 0
+raster advanced read-overview-array --overwrite: default False
+raster advanced read-part --band: default None
+raster advanced read-part --bbox-crs: default None
+raster advanced read-part --bbox: required
+raster advanced read-part --dst-height: default None
+raster advanced read-part --dst-width: default None
+raster advanced read-part --gsd: default None
+raster advanced read-part --overwrite: default False
+raster advanced read-part --resampling: default 'bilinear'
+raster advanced read-tile --band: default None
+raster advanced read-tile --overwrite: default False
+raster advanced read-tile --resampling: default 'bilinear'
+raster advanced read-tile --tilesize: default 256
+raster advanced rowcol --clip: default False
+raster advanced rowcol --json: default False
+raster advanced rowcol --x: required
+raster advanced rowcol --y: required
+raster advanced same-grid --json: default False
+raster advanced same-grid --no-compare-crs: default False
+raster advanced set-attribute-table --band: default None
+raster advanced set-rpcs --overwrite: default False
+raster advanced set-rpcs --rpc-json: required
+raster advanced transect --band: default 0
+raster advanced transect --driver: default None
+raster advanced transect --json: default False
+raster advanced transect --line: required
+raster advanced transect --n: default None
+raster advanced transect --overwrite: default False
+raster advanced transect --step: default None
+raster advanced translate --bands: default None
+raster advanced translate --nodata: default None
+raster advanced translate --output-type: default None
+raster advanced translate --overwrite: default False
+raster advanced translate --proj-win: default None
+raster advanced translate --resampling: default None
+raster advanced translate --scale: default None
+raster advanced translate --src-win: default None
+raster advanced translate --unscale: default False
+raster advanced warped-view --bbox: default None
+raster advanced warped-view --cell-size: default None
+raster advanced warped-view --crs: required
+raster advanced warped-view --overwrite: default False
+raster advanced warped-view --resampling: default 'nearest neighbor'
+raster advanced wrap-longitude --overwrite: default False
+raster advanced xy --col: required
+raster advanced xy --corner: default False
+raster advanced xy --json: default False
+raster advanced xy --row: required
+raster align --overwrite: default False
+raster align --resampling: default 'nearest neighbor'
+raster animate --bands: default None
+raster animate --dpi: default 100
+raster animate --interval: default 200
+raster animate --overwrite: default False
+raster aspect --band: default 0
+raster aspect --overwrite: default False
+raster bounds --crs: default None
+raster bounds --json: default False
+raster calc --dtype: default None
+raster calc --overwrite: default False
+raster cell-area --json: default False
+raster cell-area --unit: default 'm2'
+raster change-no-data --new-value: required
+raster change-no-data --old-value: default None
+raster change-no-data --overwrite: default False
+raster clip --lower: default None
+raster clip --overwrite: default False
+raster clip --upper: default None
+raster cluster --json: default False
+raster cluster --lower: required
+raster cluster --overwrite: default False
+raster cluster --upper: required
+raster cog create --blocksize: default None
+raster cog create --compress: default None
+raster cog create --json: default False
+raster cog create --no-validate: default False
+raster cog create --overwrite: default False
+raster cog create --profile: default None
+raster cog validate --json: default False
+raster cog validate --strict: default False
+raster combine --band: default None
+raster combine --op: required
+raster combine --overwrite: default False
+raster contour --attribute: default 'elev'
+raster contour --band: default 0
+raster contour --base: default 0.0
+raster contour --driver: default None
+raster contour --fixed-levels: default None
+raster contour --interval: default None
+raster contour --overwrite: default False
+raster contour --polygonize: default False
+raster convert --driver: default None
+raster convert --overwrite: default False
+raster convert-units --band: default None
+raster convert-units --overwrite: default False
+raster convert-units --target: required
+raster count-domain-cells --band: default 0
+raster count-domain-cells --json: default False
+raster create --bands: default 1
+raster create --cell-size: default None
+raster create --columns: required
+raster create --dtype: default 'float32'
+raster create --epsg: default None
+raster create --geo: default None
+raster create --no-data-value: default None
+raster create --overwrite: default False
+raster create --rows: required
+raster create --top-left: default None
+raster create-empty --bands: default 1
+raster create-empty --cell-size: default None
+raster create-empty --cols: required
+raster create-empty --dtype: default 'float32'
+raster create-empty --epsg: default None
+raster create-empty --geo: default None
+raster create-empty --no-data-value: default None
+raster create-empty --overwrite: default False
+raster create-empty --rows: required
+raster create-empty --top-left: default None
+raster crop --bbox: default None
+raster crop --overwrite: default False
+raster crop --vector: default None
+raster data-extent --band: default 0
+raster data-extent --json: default False
+raster dataset-like --overwrite: default False
+raster domain-area --band: default 0
+raster domain-area --json: default False
+raster domain-area --unit: default 'm2'
+raster edit-info --crs: default None
+raster edit-info --nodata: default None
+raster edit-info --tag: default None
+raster empty-like --bands: default None
+raster empty-like --dtype: default None
+raster empty-like --no-data-value: default None
+raster empty-like --overwrite: default False
+raster export bytes --driver: default 'GTiff'
+raster export bytes --overwrite: default False
+raster export cog-bytes --blocksize: default None
+raster export cog-bytes --compression: default None
+raster export cog-bytes --overwrite: default False
+raster export dataframe --bands: default None
+raster export dataframe --dropna: default False
+raster export dataframe --overwrite: default False
+raster export image --band: default 0
+raster export image --cmap: default 'viridis'
+raster export image --exclude-value: default None
+raster export image --overwrite: default False
+raster export polygons --band: default 0
+raster export polygons --driver: default None
+raster export polygons --overwrite: default False
+raster export raster --band: default 0
+raster export raster --creation-option: default None
+raster export raster --driver: default None
+raster export raster --overwrite: default False
+raster export raster --tile-length: default None
+raster export stac-item --asset-href: default None
+raster export stac-item --datetime: default None
+raster export stac-item --item-id: required
+raster export stac-item --overwrite: default False
+raster export terrain-rgb --band: default 0
+raster export terrain-rgb --encoding: default 'mapbox'
+raster export terrain-rgb --max-zoom: default None
+raster export terrain-rgb --min-zoom: default 0
+raster export terrain-rgb --overwrite: default False
+raster export terrain-rgb --tiles: default False
+raster export xyz --bands: default None
+raster export xyz --overwrite: default False
+raster export zarr --mode: default 'w'
+raster export zarr --overwrite: default False
+raster extract --band: default None
+raster extract --exclude-value: default None
+raster extract --json: default False
+raster extract --mask: default None
+raster extract --overwrite: default False
+raster extract-series --features: required
+raster extract-series --name: default 'value'
+raster extract-series --overwrite: default False
+raster extract-series --reducer: default 'mean'
+raster fill-domain --overwrite: default False
+raster fill-domain --value: required
+raster fillna --overwrite: default False
+raster fillna --value: required
+raster focal-mean --band: default 0
+raster focal-mean --overwrite: default False
+raster focal-mean --radius: default 1
+raster focal-std --band: default 0
+raster focal-std --overwrite: default False
+raster focal-std --radius: default 1
+raster footprint --band: default 0
+raster footprint --driver: default None
+raster footprint --exclude-values: default None
+raster footprint --json: default False
+raster footprint --max-samples: default None
+raster footprint --overwrite: default False
+raster georeference --gcp-crs: required
+raster georeference --gcp: required
+raster georeference --order: default 1
+raster georeference --overwrite: default False
+raster georeference --resampling: default 'nearest neighbor'
+raster georeference --to-crs: default None
+raster georeference --transform: default 'polynomial'
+raster get-metadata --domain: default ''
+raster get-metadata --json: default False
+raster hillshade --altitude: default 45.0
+raster hillshade --azimuth: default 315.0
+raster hillshade --band: default 0
+raster hillshade --overwrite: default False
+raster histogram --approx: default False
+raster histogram --band: default 0
+raster histogram --bins: default 6
+raster histogram --include-out-of-range: default False
+raster histogram --json: default False
+raster histogram --max: default None
+raster histogram --min: default None
+raster import archive --align: default False
+raster import archive --band-names: default None
+raster import archive --kind: default 'auto'
+raster import archive --member-glob: default '*'
+raster import archive --no-data-value: default None
+raster import archive --overwrite: default False
+raster import band-files --align: default False
+raster import band-files --band-names: default None
+raster import band-files --no-data-value: default None
+raster import band-files --overwrite: default False
+raster import band-files --resampling: default None
+raster import bytes --name: default None
+raster import bytes --overwrite: default False
+raster import bytes --stdin: default False
+raster import bytes --suffix: default '.tif'
+raster import dataframe --band: default None
+raster import dataframe --crs: default None
+raster import dataframe --no-data-value: default None
+raster import dataframe --overwrite: default False
+raster import dataframe --value: default None
+raster import dataframe --x: required
+raster import dataframe --y: required
+raster import point-arrays --algorithm: default 'invdist:power=2.0:smoothing=0.0'
+raster import point-arrays --bbox: default None
+raster import point-arrays --cell-size: default None
+raster import point-arrays --crs: default None
+raster import point-arrays --epsg: default None
+raster import point-arrays --height: default None
+raster import point-arrays --max-distance: default None
+raster import point-arrays --metric: default 'planar'
+raster import point-arrays --overwrite: default False
+raster import point-arrays --width: default None
+raster import point-arrays --x: required
+raster import point-arrays --y: required
+raster import point-arrays --z: required
+raster import points --algorithm: default 'invdist:power=2.0:smoothing=0.0'
+raster import points --bbox: default None
+raster import points --cell-size: default None
+raster import points --epsg: default None
+raster import points --height: default None
+raster import points --max-distance: default None
+raster import points --metric: default 'planar'
+raster import points --overwrite: default False
+raster import points --value-column: required
+raster import points --width: default None
+raster import zarr --data-name: default None
+raster import zarr --level: default 1
+raster import zarr --overwrite: default False
+raster import zarr --storage-options: default None
+raster info --json: default False
+raster match-histogram --band: default 0
+raster match-histogram --bins: default 256
+raster match-histogram --overwrite: default False
+raster match-histogram --reference-band: default None
+raster merge --bbox-crs: default None
+raster merge --bbox: default None
+raster merge --overwrite: default False
+raster normalize --overwrite: default False
+raster orthorectify --dem: default None
+raster orthorectify --overwrite: default False
+raster orthorectify --resampling: default 'bilinear'
+raster orthorectify --rpc-height: default None
+raster orthorectify --to-crs: default None
+raster overview create --levels: default None
+raster overview create --resampling: default 'nearest'
+raster overview recreate --resampling: default 'nearest'
+raster pan-sharpen --algorithm: default 'brovey'
+raster pan-sharpen --bands: default None
+raster pan-sharpen --nodata: default None
+raster pan-sharpen --overwrite: default False
+raster pan-sharpen --resampling: default 'cubic'
+raster pan-sharpen --weights: default None
+raster particles --duration: required
+raster particles --overwrite: default False
+raster particles --rng: default None
+raster particles --seeds: default 200
+raster particles --step: default None
+raster particles --times: required
+raster particles --u-bands: required
+raster particles --v-bands: required
+raster percentile-stretch --band: default 0
+raster percentile-stretch --lower: default 2.0
+raster percentile-stretch --overwrite: default False
+raster percentile-stretch --upper: default 98.0
+raster plot-histogram --band: default 0
+raster plot-histogram --bins: default 15
+raster plot-histogram --dpi: default 150
+raster plot-histogram --exclude-value: default None
+raster plot-histogram --max-samples: default None
+raster plot-histogram --overwrite: default False
+raster plot-vector-field --dpi: default 150
+raster plot-vector-field --kind: default 'quiver'
+raster plot-vector-field --overwrite: default False
+raster plot-vector-field --u-band: default 0
+raster plot-vector-field --v-band: default 1
+raster proximity --band: default 0
+raster proximity --distance-units: default 'GEO'
+raster proximity --max-distance: default None
+raster proximity --nodata: default None
+raster proximity --overwrite: default False
+raster proximity --target-values: default None
+raster rasterize --cell-size: default None
+raster rasterize --column: default None
+raster rasterize --like: default None
+raster rasterize --overwrite: default False
+raster render --band: default None
+raster render --dpi: default 150
+raster render --overwrite: default False
+raster render --title: default None
+raster reproject --crs: required
+raster reproject --overwrite: default False
+raster reproject --resampling: default 'nearest neighbor'
+raster resample --cell-size: required
+raster resample --overwrite: default False
+raster resample --resampling: default 'nearest neighbor'
+raster sample --json: default False
+raster sample --points: required
+raster select-bands --bands: required
+raster select-bands --overwrite: default False
+raster set-color-ramp --band: default 1
+raster set-color-ramp --colormap: default None
+raster set-color-ramp --end-color: default None
+raster set-color-ramp --end-value: required
+raster set-color-ramp --overwrite: default False
+raster set-color-ramp --start-color: default None
+raster set-color-ramp --start-value: required
+raster set-metadata --domain: required
+raster set-metadata --item: required
+raster shapes --allow-large: default False
+raster shapes --driver: default 'geojson'
+raster shapes --geometry: default 'polygon'
+raster shapes --overwrite: default False
+raster sieve --band: default 0
+raster sieve --connectedness: default 4
+raster sieve --overwrite: default False
+raster sieve --threshold: required
+raster slope --band: default 0
+raster slope --overwrite: default False
+raster slope --units: default 'degrees'
+raster stats --band: default None
+raster stats --exact: default False
+raster stats --json: default False
+raster streamlines --duration: required
+raster streamlines --overwrite: default False
+raster streamlines --rng: default None
+raster streamlines --seeds: default 200
+raster streamlines --step: default None
+raster streamlines --u-band: default 0
+raster streamlines --v-band: default 1
+raster subdataset --overwrite: default False
+raster warp --crs: required
+raster warp --overwrite: default False
+raster warp --resampling: default 'nearest neighbor'
+raster where --cond: required
+raster where --drop: default False
+raster where --other: default None
+raster where --overwrite: default False
+raster zonal-stats --band: default 0
+raster zonal-stats --classes: default None
+raster zonal-stats --json: default False
+raster zonal-stats --output: default None
+raster zonal-stats --overwrite: default False
+raster zonal-stats --stats: default ['mean']
+stac download --assets: default None
+stac download --bbox: default None
+stac download --collections: required
+stac download --datetime: default None
+stac download --max-items: default None
+stac download --out: required
+stac download --overwrite: default False
+stac search --bbox: default None
+stac search --collections: required
+stac search --datetime: default None
+stac search --json: default False
+stac search --max-items: default None
+vector advanced affine-transform --layer: default None
+vector advanced affine-transform --matrix: required
+vector advanced affine-transform --overwrite: default False
+vector advanced build-area --layer: default None
+vector advanced build-area --overwrite: default False
+vector advanced extract-unique-points --layer: default None
+vector advanced extract-unique-points --overwrite: default False
+vector advanced force-2d --layer: default None
+vector advanced force-2d --overwrite: default False
+vector advanced force-3d --layer: default None
+vector advanced force-3d --overwrite: default False
+vector advanced force-3d --z: default 0.0
+vector advanced frechet-distance --json: default False
+vector advanced frechet-distance --other: required
+vector advanced hausdorff-distance --json: default False
+vector advanced hausdorff-distance --other: required
+vector advanced hilbert-distance --json: default False
+vector advanced hilbert-distance --level: default 16
+vector advanced maximum-inscribed-circle --layer: default None
+vector advanced maximum-inscribed-circle --overwrite: default False
+vector advanced maximum-inscribed-circle --tolerance: default None
+vector advanced minimum-clearance --json: default False
+vector advanced minimum-rotated-rectangle --layer: default None
+vector advanced minimum-rotated-rectangle --overwrite: default False
+vector advanced normalize --layer: default None
+vector advanced normalize --overwrite: default False
+vector advanced offset-curve --distance: required
+vector advanced offset-curve --layer: default None
+vector advanced offset-curve --overwrite: default False
+vector advanced remove-repeated-points --layer: default None
+vector advanced remove-repeated-points --overwrite: default False
+vector advanced remove-repeated-points --tolerance: default 0.0
+vector advanced representative-point --layer: default None
+vector advanced representative-point --overwrite: default False
+vector advanced reverse --layer: default None
+vector advanced reverse --overwrite: default False
+vector advanced segmentize --layer: default None
+vector advanced segmentize --max-length: required
+vector advanced segmentize --overwrite: default False
+vector advanced set-precision --grid-size: required
+vector advanced set-precision --layer: default None
+vector advanced set-precision --overwrite: default False
+vector advanced shared-paths --layer: default None
+vector advanced shared-paths --other: required
+vector advanced shared-paths --overwrite: default False
+vector advanced shortest-line --layer: default None
+vector advanced shortest-line --other: required
+vector advanced shortest-line --overwrite: default False
+vector advanced simplify-coverage --layer: default None
+vector advanced simplify-coverage --overwrite: default False
+vector advanced simplify-coverage --tolerance: required
+vector advanced snap --layer: default None
+vector advanced snap --other: required
+vector advanced snap --overwrite: default False
+vector advanced snap --tolerance: required
+vector advanced with-centroid --driver: default None
+vector advanced with-centroid --layer: default None
+vector advanced with-centroid --overwrite: default False
+vector advanced with-coordinates --driver: default None
+vector advanced with-coordinates --layer: default None
+vector advanced with-coordinates --overwrite: default False
+vector bounds --crs: default None
+vector bounds --json: default False
+vector bounds --layer: default None
+vector clip --bbox: default None
+vector clip --driver: default None
+vector clip --layer: default None
+vector clip --mask: default None
+vector clip --overwrite: default False
+vector convert --driver: default None
+vector convert --layer: default None
+vector convert --overwrite: default False
+vector export feather --layer: default None
+vector export feather --overwrite: default False
+vector export geo-dict --json: default False
+vector export geo-dict --layer: default None
+vector export json --layer: default None
+vector export json --out: default None
+vector export json --overwrite: default False
+vector export mvt --layer: default None
+vector export mvt --max-zoom: default None
+vector export mvt --min-zoom: default 0
+vector export mvt --overwrite: default False
+vector export parquet --layer: default None
+vector export parquet --overwrite: default False
+vector export pmtiles --layer: default None
+vector export pmtiles --max-zoom: default None
+vector export pmtiles --min-zoom: default 0
+vector export pmtiles --overwrite: default False
+vector export wkb --hex: default False
+vector export wkb --layer: default None
+vector export wkb --overwrite: default False
+vector export wkt --layer: default None
+vector export wkt --overwrite: default False
+vector geom buffer --cap-style: default 'round'
+vector geom buffer --distance: required
+vector geom buffer --join-style: default 'round'
+vector geom buffer --layer: default None
+vector geom buffer --overwrite: default False
+vector geom buffer --resolution: default 16
+vector geom concave-hull --allow-holes: default False
+vector geom concave-hull --layer: default None
+vector geom concave-hull --overwrite: default False
+vector geom concave-hull --ratio: default 0.0
+vector geom make-valid --layer: default None
+vector geom make-valid --overwrite: default False
+vector geom minimum-bounding-circle --layer: default None
+vector geom minimum-bounding-circle --overwrite: default False
+vector geom rotate --angle: required
+vector geom rotate --layer: default None
+vector geom rotate --origin: default 'center'
+vector geom rotate --overwrite: default False
+vector geom rotate --radians: default False
+vector geom scale --layer: default None
+vector geom scale --overwrite: default False
+vector geom scale --xfact: default 1.0
+vector geom scale --yfact: default 1.0
+vector geom scale --zfact: default 1.0
+vector geom simplify --layer: default None
+vector geom simplify --no-preserve-topology: default False
+vector geom simplify --overwrite: default False
+vector geom simplify --tolerance: required
+vector geom translate --layer: default None
+vector geom translate --overwrite: default False
+vector geom translate --xoff: default 0.0
+vector geom translate --yoff: default 0.0
+vector geom translate --zoff: default 0.0
+vector import bbox --bbox: required
+vector import bbox --epsg: required
+vector import bbox --overwrite: default False
+vector import features --crs: default None
+vector import features --driver: default None
+vector import features --overwrite: default False
+vector import featureserver --out-fields: default '*'
+vector import featureserver --overwrite: default False
+vector import featureserver --url: required
+vector import featureserver --where: default '1=1'
+vector import gpx --driver: default None
+vector import gpx --overwrite: default False
+vector import ogc-features --bbox: default None
+vector import ogc-features --collection: required
+vector import ogc-features --endpoint: required
+vector import ogc-features --overwrite: default False
+vector import parquet --overwrite: default False
+vector import records --crs: default None
+vector import records --driver: default None
+vector import records --geometry: default 'geometry'
+vector import records --overwrite: default False
+vector import vectortileserver --bbox: default None
+vector import vectortileserver --layer: default None
+vector import vectortileserver --overwrite: default False
+vector import vectortileserver --url: required
+vector import xyz --crs: default None
+vector import xyz --driver: default None
+vector import xyz --overwrite: default False
+vector import xyz --x: required
+vector import xyz --y: required
+vector import xyz --z-column: default 'z'
+vector import xyz --z: default None
+vector info --json: default False
+vector info --layer: default None
+vector inspect count-coordinates --json: default False
+vector inspect count-coordinates --layer: default None
+vector inspect count-geometries --json: default False
+vector inspect count-geometries --layer: default None
+vector inspect count-interior-rings --json: default False
+vector inspect count-interior-rings --layer: default None
+vector inspect estimate-utm --json: default False
+vector inspect estimate-utm --layer: default None
+vector inspect feature-count --json: default False
+vector inspect feature-count --layer: default None
+vector inspect feature-info --json: default False
+vector inspect feature-info --layer: default None
+vector inspect invalid-coverage-edges --driver: default None
+vector inspect invalid-coverage-edges --gap-width: default 0.0
+vector inspect invalid-coverage-edges --layer: default None
+vector inspect invalid-coverage-edges --overwrite: default False
+vector inspect is-valid-coverage --gap-width: default 0.0
+vector inspect is-valid-coverage --layer: default None
+vector inspect is-valid-reason --json: default False
+vector inspect is-valid-reason --layer: default None
+vector inspect list-layers --json: default False
+vector inspect schema --json: default False
+vector inspect schema --layer: default None
+vector overlay apply --how: default 'intersection'
+vector overlay apply --layer: default None
+vector overlay apply --overwrite: default False
+vector overlay apply --right: required
+vector overlay clip-by-rect --layer: default None
+vector overlay clip-by-rect --overwrite: default False
+vector overlay clip-by-rect --rect: required
+vector overlay difference --layer: default None
+vector overlay difference --other: required
+vector overlay difference --overwrite: default False
+vector overlay dissolve --aggfunc: default 'first'
+vector overlay dissolve --by: default None
+vector overlay dissolve --layer: default None
+vector overlay dissolve --overwrite: default False
+vector overlay explode --layer: default None
+vector overlay explode --overwrite: default False
+vector overlay filter --distance: default None
+vector overlay filter --layer: default None
+vector overlay filter --mask: required
+vector overlay filter --overwrite: default False
+vector overlay filter --predicate: required
+vector overlay intersection --layer: default None
+vector overlay intersection --other: required
+vector overlay intersection --overwrite: default False
+vector overlay intersection-all --layer: default None
+vector overlay intersection-all --overwrite: default False
+vector overlay sjoin --how: default 'inner'
+vector overlay sjoin --layer: default None
+vector overlay sjoin --overwrite: default False
+vector overlay sjoin --predicate: default 'intersects'
+vector overlay sjoin --right: required
+vector overlay sjoin-nearest --how: default 'inner'
+vector overlay sjoin-nearest --layer: default None
+vector overlay sjoin-nearest --max-distance: default None
+vector overlay sjoin-nearest --overwrite: default False
+vector overlay sjoin-nearest --right: required
+vector overlay symmetric-difference --layer: default None
+vector overlay symmetric-difference --other: required
+vector overlay symmetric-difference --overwrite: default False
+vector overlay union --layer: default None
+vector overlay union --other: required
+vector overlay union --overwrite: default False
+vector overlay union-all --grid-size: default None
+vector overlay union-all --layer: default None
+vector overlay union-all --method: default 'unary'
+vector overlay union-all --overwrite: default False
+vector plot --basemap: default None
+vector plot --column: default None
+vector plot --dpi: default 150
+vector plot --layer: default None
+vector plot --overwrite: default False
+vector plot --title: default None
+vector reproject --crs: required
+vector reproject --driver: default None
+vector reproject --layer: default None
+vector reproject --overwrite: default False
+vector tess constrained-delaunay-triangles --layer: default None
+vector tess constrained-delaunay-triangles --overwrite: default False
+vector tess delaunay-triangles --layer: default None
+vector tess delaunay-triangles --only-edges: default False
+vector tess delaunay-triangles --overwrite: default False
+vector tess delaunay-triangles --tolerance: default 0.0
+vector tess distance --json: default False
+vector tess distance --other: required
+vector tess fishnet --bounds: required
+vector tess fishnet --cell-size: required
+vector tess fishnet --epsg: required
+vector tess fishnet --overwrite: default False
+vector tess geodesic-area --json: default False
+vector tess geodesic-area --layer: default None
+vector tess geodesic-area --unit: default 'm2'
+vector tess geodesic-azimuth --json: default False
+vector tess geodesic-azimuth --other: required
+vector tess geodesic-distance --json: default False
+vector tess geodesic-distance --other: required
+vector tess geodesic-distance --unit: default 'm'
+vector tess geodesic-length --json: default False
+vector tess geodesic-length --unit: default 'm'
+vector tess geodesic-segmentize --layer: default None
+vector tess geodesic-segmentize --max-step: required
+vector tess geodesic-segmentize --overwrite: default False
+vector tess get-coordinates --json: default False
+vector tess get-coordinates --overwrite: default False
+vector tess h3-bin --agg: default 'count'
+vector tess h3-bin --column: default None
+vector tess h3-bin --layer: default None
+vector tess h3-bin --overwrite: default False
+vector tess h3-bin --resolution: required
+vector tess interpolate-to-raster --bounds: default None
+vector tess interpolate-to-raster --cell-size: default None
+vector tess interpolate-to-raster --column: required
+vector tess interpolate-to-raster --layer: default None
+vector tess interpolate-to-raster --method: default 'idw'
+vector tess interpolate-to-raster --n-neighbors: default None
+vector tess interpolate-to-raster --nodata: default -9999.0
+vector tess interpolate-to-raster --overwrite: default False
+vector tess interpolate-to-raster --power: default 2.0
+vector tess polygonize --full: default False
+vector tess polygonize --layer: default None
+vector tess polygonize --overwrite: default False
+vector tess quadtree --agg: default 'mean'
+vector tess quadtree --clip: default None
+vector tess quadtree --column: default None
+vector tess quadtree --driver: default None
+vector tess quadtree --layer: default None
+vector tess quadtree --nmax: default 100
+vector tess quadtree --nmin: default 0
+vector tess quadtree --overwrite: default False
+vector tess sample-points --layer: default None
+vector tess sample-points --method: default 'uniform'
+vector tess sample-points --overwrite: default False
+vector tess sample-points --seed: default None
+vector tess sample-points --size: required
+vector tess to-h3 --layer: default None
+vector tess to-h3 --overwrite: default False
+vector tess to-h3 --resolution: required
+vector tess voronoi --clip: default None
+vector tess voronoi --driver: default None
+vector tess voronoi --layer: default None
+vector tess voronoi --overwrite: default False
+vector tess voronoi --values: default None
+vector tess voronoi-polygons --layer: default None
+vector tess voronoi-polygons --only-edges: default False
+vector tess voronoi-polygons --overwrite: default False
+vector tess voronoi-polygons --tolerance: default 0.0
+vector warp --crs: required
+vector warp --driver: default None
+vector warp --layer: default None
+vector warp --overwrite: default False

@@ -1522,14 +1522,13 @@ class TestCloudConfigWorkerThreadVisibility:
         """
         import pyramids.base.remote as remote
 
-        class _BoomExit:
-            def __enter__(self):
-                return self
+        close = remote._close_layer
 
-            def __exit__(self, *args):
-                raise RuntimeError("restore boom")
+        def close_then_fail(saved):
+            close(saved)
+            raise RuntimeError("restore boom")
 
-        monkeypatch.setattr(remote.gdal, "config_options", lambda cfg: _BoomExit())
+        monkeypatch.setattr(remote, "_close_layer", close_then_fail)
         with pytest.raises(RuntimeError, match="restore boom"):
             with CloudConfig(extra={"AWS_SECRET_ACCESS_KEY": "S"}, path=self.OBJECT):
                 pass
@@ -1770,9 +1769,8 @@ class TestCloudConfigWorkerThreadVisibility:
         config = CloudConfig(extra=self.ENV)
         with pytest.MonkeyPatch.context() as patch:
             patch.setattr(
-                gdal,
-                "config_options",
-                lambda *a, **k: (_ for _ in ()).throw(RuntimeError("config refused")),
+                "pyramids.base.remote._open_layer",
+                lambda options: (_ for _ in ()).throw(RuntimeError("config refused")),
             )
             with pytest.raises(RuntimeError, match="config refused"):
                 config.__enter__()
@@ -1792,9 +1790,8 @@ class TestCloudConfigWorkerThreadVisibility:
         config = CloudConfig(extra=self.ENV, path=self.OBJECT)
         with pytest.MonkeyPatch.context() as patch:
             patch.setattr(
-                gdal,
-                "config_options",
-                lambda *a, **k: (_ for _ in ()).throw(RuntimeError("config refused")),
+                "pyramids.base.remote._open_layer",
+                lambda options: (_ for _ in ()).throw(RuntimeError("config refused")),
             )
             with pytest.raises(RuntimeError, match="config refused"):
                 config.__enter__()

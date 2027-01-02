@@ -47,11 +47,13 @@ class TestNoDataValue:
         src_no_data_value: float,
     ):
         src = Dataset(src_update)
-        src.bands._set_no_data_value(5.0)
-        # check if the no_data_value in the Dataset object is set
-        assert src.raster.GetRasterBand(1).GetNoDataValue() == 5
-        # check if the no_data_value of the Dataset object is set5
-        assert src.no_data_value[0] == 5
+        assert src.no_data_value[0] == 5, (
+            "the test sets another value than the one the file has"
+        )
+        src.bands._set_no_data_value(7.0)
+        assert src.raster.GetRasterBand(1).GetNoDataValue() == 7
+        assert src.no_data_value[0] == 7
+        assert (src.io.read_array() == 7).all()
 
     def test_change_no_data_value(
         self,

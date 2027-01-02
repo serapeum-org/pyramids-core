@@ -620,3 +620,23 @@ class TestSlopeGpuDispatch:
         monkeypatch.setattr(gb, "_CACHE", {"cuda": backend})
         np.asarray(slope(self._dem(size=511)))  # below the 512 slope crossover
         assert not calls, "a sub-512² raster must not offload even with a backend"
+
+
+@pytest.mark.parametrize("reducer", ["mean", "std", "max"])
+def test_the_window_of_radius_two_is_five_by_five(reducer):
+    """The window has `2 * radius + 1` cells on a side.
+
+    Test scenario:
+        Radius 1 cannot tell `2 * radius` from `2 / radius`, and every other test uses it.
+    """
+    values = np.random.default_rng(0).random((7, 7))
+    engine = Dataset.from_array(
+        values,
+        geo_ref=GeoReference(top_left_corner=(0.0, 7.0), cell_size=1.0, epsg=32636),
+    ).analysis
+    if reducer == "max":
+        out = engine.focal_apply(np.max, radius=2)
+    else:
+        out = getattr(engine, f"focal_{reducer}")(radius=2)
+    expected = getattr(np, reducer)(values[1:6, 1:6])
+    assert np.asarray(out)[3, 3] == pytest.approx(expected)

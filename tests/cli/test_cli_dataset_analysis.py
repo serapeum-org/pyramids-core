@@ -606,6 +606,8 @@ class TestRasterGapParity:
         import pandas as pd
 
         assert len(pd.read_csv(out)) >= 1
+        with open(out, encoding="utf-8") as file:
+            assert file.readline().split(",")[0] != "", "the row index is in the file"
 
     def test_set_metadata_in_place(self, ramp):
         """set-metadata writes a named-domain metadata item into the raster in place."""

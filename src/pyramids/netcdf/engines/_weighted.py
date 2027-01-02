@@ -37,8 +37,11 @@ from pyramids.netcdf.dimensions import COLUMN_AXIS, ROW_AXIS
 from pyramids.netcdf.engines._along_dim import (
     _Applied,
     _carry_auxiliaries,
+    _Holds,
+    _holds_after,
     _read_no_data,
     _reduces_as_a_variable,
+    _said_of_result,
     _stamped,
     _variable_from_applied,
 )
@@ -116,7 +119,22 @@ def _weighted_variable(
     applied, geotransform = _weighted_applied(
         nc, var, weights, dims, how=how, skipna=skipna, q=q
     )
-    return _variable_from_applied(var, applied, geotransform)
+    return _variable_from_applied(
+        var, applied, geotransform, holds=_weighted_holds(how)
+    )
+
+
+def _weighted_holds(how: str) -> _Holds:
+    """What the result of a weighted statistic holds.
+
+    Args:
+        how: The statistic, as `weighted` takes it.
+
+    Returns:
+        _Holds: As for the plain statistic, but a sum is in the unit of the data times that of the
+        weights, such as cell areas, and nobody says what theirs is.
+    """
+    return _Holds.OTHER if how == "sum" else _holds_after(how)
 
 
 def _weighted_container(
@@ -162,6 +180,7 @@ def _weighted_container(
     grid: tuple | None = None
     removed: list[str] = []
     time_attrs: dict[str, tuple[str, str]] = {}
+    said: dict[str, tuple[NetCDFBase, dict[str, Any]]] = {}
     for var_name in spatial_vars:
         var = nc._require_raster_variable(var_name)
         band_names = list(var._band_dim_names)
@@ -186,8 +205,10 @@ def _weighted_container(
                 )
             )
             grid = geotransform if grid is None else grid
+            holds = _weighted_holds(how)
         else:
             arr = nc._materialize_variable_array(var)
+            holds = _Holds.VALUES
         result = nc._stack_reduced_variable(
             result,
             var_name,
@@ -199,6 +220,7 @@ def _weighted_container(
             values_map,
             source=var,
         )
+        said[var_name] = (var, _said_of_result(var, holds))
         time_attrs = {**var._kept_time_attrs(band_names), **time_attrs}
     if not found:
         named = (
@@ -227,6 +249,7 @@ def _weighted_container(
         removed,
         "weighted",
     )
+    cast("NetCDFBase", result)._describe_variables(said)
     return cast("NetCDFBase", result)
 
 

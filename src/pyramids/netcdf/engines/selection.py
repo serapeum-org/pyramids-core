@@ -65,6 +65,7 @@ from pyramids.dataset._seam import (
     _stitch_lon_halves,
 )
 from pyramids.dataset.engines._base import _Engine
+from pyramids.dataset.engines.spatial import _Spatial
 from pyramids.dataset.transform import GeoTransform
 from pyramids.feature import FeatureCollection
 from pyramids.netcdf._label_select import (
@@ -101,6 +102,7 @@ from pyramids.netcdf.engines._along_dim import (
     _DropNa,
     _Extremum,
     _Harmonic,
+    _Holds,
     _Integrate,
     _Interpolate,
     _InterpTo,
@@ -207,15 +209,15 @@ class _Selection(_Engine["NetCDFBase"]):
                 holds its centre, and `False` also leaves out a cell that
                 sticks out of the bounding box of the polygon. To keep the
                 cells that the polygon only touches, pass
-                `all_touched=True`. A raster mask and a curvilinear grid take
-                no notice of it. Defaults to True.
+                `all_touched=True`. With a `bbox`, `True` keeps every cell
+                that the box overlaps already. A raster mask and a
+                curvilinear grid take no notice of it. Defaults to True.
             bbox (keyword-only): `(west, south, east, north)`
-                quadruple in the CRS named by `epsg`. Internally
-                wrapped in a one-row :class:`FeatureCollection` via
-                :meth:`FeatureCollection.from_bbox` and routed through
-                the same polygon path. The FC is built **once** so a
-                root-container crop does not rebuild it for every
-                variable. Mutually exclusive with `mask`. A *geographic*
+                quadruple in the CRS named by `epsg`. Every cell that the box
+                overlaps is kept, as in the crop of a raster. A curvilinear
+                grid gives the centres of its cells only, so there it is every
+                cell whose centre is in the box. Mutually exclusive with
+                `mask`. A *geographic*
                 bbox with `west > east` (the STAC antimeridian
                 convention, e.g. `(170, -10, -170, 10)`) crosses the
                 180° meridian: on a rectilinear variable it is split at
@@ -237,10 +239,10 @@ class _Selection(_Engine["NetCDFBase"]):
                 extra argument; pass it explicitly for a bbox in a
                 different CRS (the standard reprojection path handles
                 it).
-            all_touched (keyword-only): Keep every cell that the polygon or
-                the box touches, and not only those whose centre it holds. A
-                curvilinear grid gives the centres of its cells only, so it
-                refuses the keyword. Defaults to False.
+            all_touched (keyword-only): Keep every cell that the polygon
+                touches, and not only those whose centre it holds. A `bbox`
+                does so already. A curvilinear grid gives the centres of its
+                cells only, so it refuses the keyword. Defaults to False.
             chunks (keyword-only): Lazy-read chunking for the
                 **curvilinear** crop path only — forwarded to
                 :meth:`NetCDFBase.read_array` so the cropped window is read through
@@ -344,8 +346,16 @@ class _Selection(_Engine["NetCDFBase"]):
                 "crop(all_touched=True) needs the edges of the cells, and a curvilinear grid "
                 "gives their centres only. Its crop goes by the centres."
             )
+        # A box keeps every cell that it overlaps, as on a raster. `touch=False` asks for less.
+        touched = all_touched or (bbox is not None and touch)
         antimeridian = self._try_antimeridian(
-            bbox, mask, epsg, is_container, touch, chunks, all_touched
+            bbox,
+            mask,
+            epsg,
+            is_container,
+            touch,
+            chunks,
+            all_touched if is_container else touched,
         )
         if antimeridian is not None:
             return cast("NetCDFBase", antimeridian._persist_to(path))
@@ -360,16 +370,21 @@ class _Selection(_Engine["NetCDFBase"]):
                     "curvilinear-only, per-variable option — call crop on a single variable "
                     "via get_variable(name) instead."
                 )
+            # A box goes to the variables as a box: one on a curvilinear grid goes by the centres.
+            area = {"mask": mask}
+            if bbox is not None:
+                crs = crs_spec(nc.epsg, nc.crs) if epsg is None else epsg
+                area = {"bbox": bbox, "epsg": crs}
             # `path` streams every cropped variable straight to `path` slab-by-slab (bounded memory)
             # and returns a file-backed NetCDFBase; `path=None` keeps the in-memory fan-out.
             result = nc._apply_to_all_variables(
                 "crop",
-                {"mask": mask, "touch": touch, "all_touched": all_touched},
+                {**area, "touch": touch, "all_touched": all_touched},
                 path=path,
             )
         else:
             result = self._crop_one(
-                mask, touch=touch, chunks=chunks, all_touched=all_touched
+                mask, touch=touch, chunks=chunks, all_touched=touched
             )._persist_to(path)
         return cast("NetCDFBase", result)
 
@@ -1863,11 +1878,17 @@ class _Selection(_Engine["NetCDFBase"]):
             ascending: `True` (default) for smallest first.
 
         Returns:
-            NetCDFBase: A variable with `dim` in sorted order.
+            NetCDFBase: The variable with `dim` in sorted order. On a container every variable
+            that has `dim` is sorted.
 
         Raises:
             ValueError: `dim` is not a band dimension, or has no coordinates to sort by, or stands
-                for two axes that are not in order: only the first would be sorted.
+                for two axes that are not in order: only the first would be sorted. Or the
+                variables of a container have `dim` in different orders.
+
+        Warns:
+            UserWarning: An auxiliary variable of a container lies along `dim`. It would not fit
+                the new order, so it is left out.
 
         Examples:
             - Put an out-of-order axis back in order:
@@ -1909,12 +1930,13 @@ class _Selection(_Engine["NetCDFBase"]):
             NetCDFBase.concat: Joining out-of-order parts is what leaves an axis unsorted.
         """
         nc = self._ds
-        _refuse_a_container(nc, "sortby")
-        coords = _coordinates_of(nc, dim, "sortby")
-        order = [int(i) for i in np.argsort(np.asarray(coords), kind="stable")]
-        if not ascending:
-            order = order[::-1]
-        return _kept(nc, {dim: order}, "sortby")
+        if nc._is_root_container:
+            result = _sorted_container(nc, dim, ascending)
+        else:
+            _refuse_a_container(nc, "sortby")
+            order = _sorted_steps(nc, dim, ascending)
+            result = _kept(nc, {dim: order}, "sortby")
+        return result
 
     def drop_duplicates(self, dim: str, *, keep: Any = "first") -> NetCDFBase:
         """Drop the steps whose stamp repeats one already on the dimension.
@@ -3581,18 +3603,10 @@ class _Selection(_Engine["NetCDFBase"]):
 
         The repeats are not the only cost on a **container**. Like `transpose` and the
         spatial `pad`, this goes through `_apply_per_variable`, which rebuilds the
-        variables and does not carry the store's global attributes or the variables' own
-        (`units`, `standard_name`); an auxiliary array indexed by a dimension whose length
-        changed is dropped with a warning. That attribute loss is shared, long-standing
-        behaviour of that path rather than something this member adds, but it is worth
-        knowing before broadcasting a container you then write to a file.
-
-        One consequence is worth naming on its own, because it collides with
-        :meth:`set_coords`: the CF `coordinates` attribute is one of the attributes not
-        carried, so a container broadcast **discards the coordinate partition**. Every
-        auxiliary coordinate comes back a data variable, and
-        `nc.set_coords("expver").broadcast_like(other)` throws the promotion away. Promote
-        after broadcasting, not before.
+        variables. They keep their own attributes (`units`, `coordinates`), but the store's
+        global attributes are not carried, and an auxiliary array indexed by a dimension
+        whose length changed is dropped with a warning. That is worth knowing before
+        broadcasting a container you then write to a file.
 
         Args:
             other: The cube whose band layout to take, on this cube's grid.
@@ -4303,7 +4317,7 @@ class _Selection(_Engine["NetCDFBase"]):
         if not _same_spatial_grid(nc, other):
             raise ValueError(
                 "interp_like() interpolates only band dimensions, but the two spatial grids "
-                "differ. Put this cube on other's grid first with to_crs() / resample(), "
+                "differ. Put this cube on other's grid first (`cube = cube.align(other)`), "
                 "then interp_like()."
             )
         shared = [dim for dim in _band_dims_of(nc) if dim in _band_dims_of(other)]
@@ -7092,7 +7106,8 @@ def _same_spatial_grid(nc: NetCDFBase, other: NetCDFBase) -> bool:
     Returns:
         bool: `True` iff both share the CRS, row/column counts and geotransform.
     """
-    return bool(nc.spatial.same_grid(other))
+    # The rule itself, for the engine of a store refuses: two stores compare by their first grid.
+    return bool(_Spatial(nc).same_grid(other))
 
 
 def _refuse_spatial_band_op(
@@ -7118,7 +7133,7 @@ def _refuse_spatial_band_op(
         raise ValueError(
             f"{caller}() {verb} only band (non-spatial) dimensions; {dim!r} is a spatial "
             "axis. For a new spatial grid use resample() (new cell size), to_crs() (new CRS) or "
-            "spatial.align() (onto another dataset's grid); for scattered points use "
+            "align() (onto another dataset's grid); for scattered points use "
             "analysis.extract() / cog.point()."
         )
 
@@ -7663,6 +7678,59 @@ def _selected_bands_of(
     unpacked = apply_unpack(flat, *var._effective_packing(bands[0]))
     after = tuple(len(kept) if i == axis else size for i, size in enumerate(sizes))
     return np.asarray(unpacked).reshape(*after, *flat.shape[-2:])
+
+
+def _sorted_steps(nc: NetCDFBase, dim: str, ascending: bool) -> list[int]:
+    """The positions along a dimension of a variable, in the order of its coordinates.
+
+    Args:
+        nc: The variable.
+        dim: The dimension.
+        ascending: `False` for the reverse.
+
+    Returns:
+        list[int]: The positions. Equal coordinates keep their order, or its reverse.
+    """
+    coords = _coordinates_of(nc, dim, "sortby")
+    order = [int(i) for i in np.argsort(np.asarray(coords), kind="stable")]
+    return order if ascending else order[::-1]
+
+
+def _sorted_container(nc: NetCDFBase, dim: str, ascending: bool) -> NetCDFBase:
+    """`sortby` on a container: every variable that has the dimension, in one order.
+
+    Args:
+        nc: The container.
+        dim: The dimension.
+        ascending: `False` for the reverse.
+
+    Returns:
+        NetCDFBase: The container with the steps in order.
+
+    Raises:
+        ValueError: No gridded variable has `dim`, it has no coordinates, or two groups have one
+            each, in different orders.
+    """
+    variables = [
+        nc._require_raster_variable(one) for one in nc._spatial_variable_names()
+    ]
+    orders = [
+        _sorted_steps(one, dim, ascending)
+        for one in variables
+        if dim in one._band_dim_names
+    ]
+    if not orders:
+        raise ValueError(
+            f"sortby(): no gridded variable of this container has a dimension {dim!r}."
+        )
+    if any(order != orders[0] for order in orders):
+        raise ValueError(
+            f"sortby(): {dim!r} is in different orders in the variables of this container. "
+            f"Sort one with `nc.get_variable({nc._spatial_variable_names()[0]!r}).sortby({dim!r})`."
+        )
+    return _cut_container_along(
+        nc, [(dim, orders[0], False)], {dim: len(orders[0])}, "sortby"
+    )
 
 
 def _cut_container_along(
@@ -8329,7 +8397,7 @@ def _pad_spatial(
             tuple(new_gt),
         )
 
-    return _apply_per_variable(nc, _fn, caller="pad")
+    return _apply_per_variable(nc, _fn, caller="pad", holds=_Holds.UNIT)
 
 
 def _transpose_order(band_names: list[str], dims: tuple) -> list[str]:

@@ -608,20 +608,22 @@ class TestWhatMustNotChange:
             pytest.param(lambda c: abs(c), id="abs"),
         ],
     )
-    def test_a_container_still_refuses(self, apply):
-        """A root container has no single raster, so every operator hits its guard.
+    def test_a_container_is_calculated_variable_by_variable(self, apply):
+        """Each operator gives what it gives for the variable, on the dates of it.
 
         Args:
             apply: The operator expression under test.
         """
         container = NetCDFBase.from_array(
-            np.ones((NT, NY, NX)),
+            np.arange(1.0, NT * NY * NX + 1).reshape(NT, NY, NX),
             geo_ref=GeoReference(geo=GEO, epsg=4326),
             variable_name="t",
             dims=ExtraDimensions(name="time", values=TIMES),
         )
-        with pytest.raises(ValueError, match="get_variable"):
-            _ = apply(container)
+        result = apply(container).get_variable("t")
+        alone = apply(container.get_variable("t"))
+        assert_array_equal(result.read_array(), alone.read_array())
+        assert result._band_dim_values_map == alone._band_dim_values_map
 
     def test_a_plain_dataset_stays_a_plain_dataset(self):
         """An operator on a GeoTIFF-style `Dataset` returns a `Dataset`, values intact."""

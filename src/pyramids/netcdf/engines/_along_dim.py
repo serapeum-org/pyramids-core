@@ -19,6 +19,7 @@ import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from enum import Enum
 from numbers import Real
 from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, cast
 
@@ -26,6 +27,7 @@ import numpy as np
 from scipy.interpolate import interp1d
 from scipy.optimize import OptimizeWarning, curve_fit
 
+from pyramids.base._packing import STORED_VALUE_TAGS, _is_identity_packing
 from pyramids.base._reductions import (
     COUNTING_REDUCERS as _COUNTING_REDUCERS,
 )
@@ -107,6 +109,100 @@ class _Applied(NamedTuple):
     no_data: Any
 
 
+class _Rebuilt(NamedTuple):
+    """What :func:`_apply_per_variable` makes a variable from. The first five are always given.
+
+    Attributes:
+        values: The cells, laid out `(*band_dim_sizes, rows, cols)`.
+        band_names: The band dimensions, in the order of the axes.
+        values_map: Their coordinates, `None` for one that has none.
+        no_data: The no-data value of `values`.
+        geotransform: The grid.
+        time_attrs: The CF `(units, calendar)` of the dimensions that have dates. `None` for
+            those of the source.
+        holds: What the cells hold. `None` for what the operation says.
+    """
+
+    values: Any
+    band_names: list[str]
+    values_map: dict[str, Any]
+    no_data: Any
+    geotransform: tuple
+    time_attrs: dict[str, tuple[str, str]] | None = None
+    holds: _Holds | None = None
+
+
+class _Holds(Enum):
+    """What the cells of a result hold, next to those of the variable it is made from.
+
+    It decides what can still be said of them, see :func:`_said_of_result`.
+    """
+
+    VALUES = "the values of the source, chosen, moved or labelled anew"
+    UNIT = "other values in the unit of the source, such as a mean or a difference"
+    OTHER = "another quantity, such as a count, a position or a rate"
+
+
+_HOWS_IN_THE_UNIT = frozenset(
+    {"mean", "sum", "min", "max", "median", "std", "quantile"}
+)
+"""The statistics whose result is in the unit of the data."""
+
+_SAID_OF_VALUES = STORED_VALUE_TAGS | {
+    "cell_methods",
+    "flag_masks",
+    "flag_meanings",
+    "flag_values",
+}
+"""The attributes that describe the values themselves, so they do not hold for other values."""
+
+
+def _holds_after(how: str) -> _Holds:
+    """What the result of a statistic holds.
+
+    Args:
+        how: The statistic, as `reduce`, `rolling` or `weighted` takes it.
+
+    Returns:
+        _Holds: `UNIT`, or `OTHER` for one with a unit of its own, such as a variance.
+
+    Examples:
+        - A mean of temperatures is a temperature, and a count of them is not:
+
+          ```python
+          >>> _holds_after("mean").name, _holds_after("count").name
+          ('UNIT', 'OTHER')
+
+          ```
+    """
+    return _Holds.UNIT if how in _HOWS_IN_THE_UNIT else _Holds.OTHER
+
+
+def _said_of_result(var: Any, holds: _Holds) -> dict[str, Any]:
+    """The attributes of a variable that hold for the result of an operation on it as well.
+
+    A result that is built anew has physical values, so what describes the counts of a packed
+    variable is left out for any operation.
+
+    Args:
+        var: The variable the result is made from.
+        holds: What the cells of the result hold.
+
+    Returns:
+        dict[str, Any]: The attributes, without the `grid_mapping`, for the result has its own.
+    """
+    # The least and the greatest value may be among those that are left out.
+    gone: set[str] = {"grid_mapping", "actual_range"}
+    if holds is not _Holds.VALUES:
+        gone |= _SAID_OF_VALUES
+    elif not _is_identity_packing(*var._effective_packing()):
+        gone |= STORED_VALUE_TAGS
+    if holds is _Holds.OTHER:
+        gone |= {"units", "standard_name"}
+    said = getattr(var, "_variable_attrs", None) or {}
+    return {name: value for name, value in said.items() if name.lower() not in gone}
+
+
 class _AlongDim(ABC):
     """One operation `_apply_to_variable` and `_apply_to_container` run along a band dimension.
 
@@ -120,6 +216,8 @@ class _AlongDim(ABC):
         change_noun: How that drop-warning names the length change, as in
             `"…span the <change_noun> dimension …"`. Length-shortening ops leave it `"reduced"`;
             `pad` extends the dimension, so it overrides this with `"padded"`.
+        holds: What the cells of the result hold, which decides what the result says of them.
+            `OTHER` unless an operation says that it keeps the values or their unit.
     """
 
     # One contract, declared three ways for reasons outside it. `verb`, `keeps_length` and
@@ -133,6 +231,7 @@ class _AlongDim(ABC):
     verb: ClassVar[str] = ""
     keeps_length: ClassVar[bool] = False
     change_noun: ClassVar[str] = "reduced"
+    holds: ClassVar[_Holds] = _Holds.OTHER
     # The CF `(units, calendar)` the result's dimensions declare, for an operation that changes
     # what the stamps *mean* — a calendar conversion. `None` keeps the source's, which is right
     # for every operation that only moves cells, so almost all of them leave this alone.
@@ -203,6 +302,11 @@ class _Reduction(_AlongDim):
     _positions: list | None = field(default=None, init=False, repr=False)
 
     @property
+    def holds(self) -> _Holds:  # type: ignore[override]
+        """As the statistic says: a mean is in the unit of the data, and a count is not."""
+        return _holds_after(self.how)
+
+    @property
     def verb(self) -> str:  # type: ignore[override]
         """The member's own name: `"Cannot reduce ..."`, `"Cannot coarsen ..."`."""
         return self.caller
@@ -265,6 +369,11 @@ class _Rolling(_AlongDim):
     caller: str = "rolling"
     verb: ClassVar[str] = "roll"
     keeps_length: ClassVar[bool] = True
+
+    @property
+    def holds(self) -> _Holds:  # type: ignore[override]
+        """As the statistic says: a mean is in the unit of the data, and a variance is not."""
+        return _holds_after(self.how)
 
     def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
         """Reduce the window each step of `dim` owns, one step at a time.
@@ -411,6 +520,7 @@ class _Diff(_AlongDim):
     label: str
     caller: str = "diff"
     verb: ClassVar[str] = "difference"
+    holds: ClassVar[_Holds] = _Holds.UNIT
 
     @property
     def keeps_length(self) -> bool:  # type: ignore[override]
@@ -520,6 +630,7 @@ class _CumSum(_AlongDim):
     skipna: bool
     caller: str = "cumsum"
     verb: ClassVar[str] = "accumulate"
+    holds: ClassVar[_Holds] = _Holds.UNIT
     keeps_length: ClassVar[bool] = True
     #: The shared base kernel this op accumulates with (#1724); `_CumProd` swaps in `cumprod_axis`.
     _kernel: ClassVar[Any] = staticmethod(cumsum_axis)
@@ -584,6 +695,7 @@ class _CumProd(_CumSum):
 
     caller: str = "cumprod"
     verb: ClassVar[str] = "multiply along"
+    holds: ClassVar[_Holds] = _Holds.OTHER
     #: `cumsum`'s multiplicative twin — the only difference is the accumulator kernel (#1724).
     _kernel: ClassVar[Any] = staticmethod(cumprod_axis)
 
@@ -608,6 +720,7 @@ class _Shift(_AlongDim):
     fill_value: Any
     caller: str = "shift"
     verb: ClassVar[str] = "shift"
+    holds: ClassVar[_Holds] = _Holds.VALUES
     keeps_length: ClassVar[bool] = True
 
     def apply(
@@ -789,6 +902,7 @@ class _Push(_AlongDim):
     limit: int | None
     caller: str = "ffill"
     verb: ClassVar[str] = "fill"
+    holds: ClassVar[_Holds] = _Holds.VALUES
     keeps_length: ClassVar[bool] = True
 
     def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
@@ -834,6 +948,7 @@ class _DropNa(_AlongDim):
     thresh: int | None
     caller: str = "dropna"
     verb: ClassVar[str] = "drop from"
+    holds: ClassVar[_Holds] = _Holds.VALUES
     keeps_length: ClassVar[bool] = False
 
     def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
@@ -915,6 +1030,7 @@ class _Interpolate(_AlongDim):
     use_coordinate: bool
     caller: str = "interpolate_na"
     verb: ClassVar[str] = "interpolate"
+    holds: ClassVar[_Holds] = _Holds.UNIT
     keeps_length: ClassVar[bool] = True
 
     def apply(
@@ -996,6 +1112,7 @@ class _InterpTo(_AlongDim):
     kind: str
     caller: str = "interp"
     verb: ClassVar[str] = "interpolate"
+    holds: ClassVar[_Holds] = _Holds.UNIT
     keeps_length: ClassVar[bool] = False
 
     def apply(
@@ -1152,6 +1269,7 @@ class _Pad(_AlongDim):
     fill_value: Any = None
     caller: str = "pad"
     verb: ClassVar[str] = "pad"
+    holds: ClassVar[_Holds] = _Holds.UNIT
     keeps_length: ClassVar[bool] = False
     change_noun: ClassVar[str] = "padded"
 
@@ -1794,6 +1912,11 @@ class _Anomaly(_AlongDim):
     verb: ClassVar[str] = "de-seasonalise"
     keeps_length: ClassVar[bool] = True
 
+    @property
+    def holds(self) -> _Holds:  # type: ignore[override]
+        """As the statistic says: a departure is in the unit of the data, and a z-score has none."""
+        return _Holds.OTHER if self.z else _Holds.UNIT
+
     def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
         """De-seasonalise one variable along `dim`.
 
@@ -1861,6 +1984,11 @@ class _RollingExp(_AlongDim):
     caller: str = "rolling_exp"
     verb: ClassVar[str] = "smooth"
     keeps_length: ClassVar[bool] = True
+
+    @property
+    def holds(self) -> _Holds:  # type: ignore[override]
+        """As the statistic says: a mean is in the unit of the data, and a variance is not."""
+        return _holds_after(self.how)
 
     def apply(self, nc: NetCDFBase, var: NetCDFBase, dim: str) -> _Applied:
         """Smooth one variable along `dim`.
@@ -1940,6 +2068,7 @@ class _TakeSteps(_AlongDim):
     # "Cannot <verb> an empty container" — so a fixed "convert" told an `isel` caller the
     # wrong thing.
     verb: str = "convert"  # type: ignore[misc]
+    holds: ClassVar[_Holds] = _Holds.VALUES
 
     @property
     def keeps_length(self) -> bool:  # type: ignore[override]
@@ -2129,7 +2258,7 @@ def _apply_to_variable(nc: NetCDFBase, dim: str, op: _AlongDim) -> NetCDFBase:
     _assert_band_dimension(nc, dim, caller=op.caller)
     op.start()
     return _variable_from_applied(
-        nc, _apply_along(op, nc, nc, dim), declares=op.declares
+        nc, _apply_along(op, nc, nc, dim), declares=op.declares, holds=op.holds
     )
 
 
@@ -2172,6 +2301,8 @@ def _variable_from_applied(
     applied: _Applied,
     geotransform: tuple | None = None,
     declares: dict[str, tuple[str, str]] | None = None,
+    *,
+    holds: _Holds = _Holds.OTHER,
 ) -> NetCDFBase:
     """Rebuild a variable from what an operation made of it.
 
@@ -2184,6 +2315,7 @@ def _variable_from_applied(
             overriding the source's. Needed because the rebuild declares the source's units on
             the new store and `_time_attr_candidates` ranks a declared pair above a carried
             one, so an operation that invalidated those units cannot correct them afterwards.
+        holds: What the cells of the result hold.
 
     Returns:
         NetCDFBase: The rebuilt variable, named after `nc` or `"variable"` when `nc` has no name of
@@ -2213,6 +2345,15 @@ def _variable_from_applied(
         dim_name for dim_name in band_names if values_map.get(dim_name) is None
     ]
     variable._band_axes = variable._band_axes.labelled(dict.fromkeys(unlabelled))
+    # On the variable, as after a `sel`, and not on the store that it was rebuilt in. That one has
+    # none of the arrays that `coordinates` names, and GDAL warns of each.
+    now = [*variable._band_dim_names, *(variable._axis_names or ())]
+    said = nc._attrs_on_axes(nc, _said_of_result(nc, holds), now)
+    if isinstance(said.get("coordinates"), str):
+        gone = set(nc._band_dim_names) - set(now)
+        there = [one for one in said["coordinates"].split() if one not in gone]
+        said["coordinates"] = " ".join(there)
+    variable._variable_attrs = {**variable._variable_attrs, **said}
     # The rebuilt container has no store to read time units from, so carry the operand's for
     # the dimensions that kept their stamps.
     variable._band_dim_time_attrs = nc._kept_time_attrs(
@@ -2266,6 +2407,7 @@ def _apply_to_container(nc: NetCDFBase, dim: str, op: _AlongDim) -> NetCDFBase:
     found = False
     grid: tuple | None = None
     time_attrs: dict[str, tuple[str, str]] = {}
+    said: dict[str, tuple[NetCDFBase, dict[str, Any]]] = {}
     for var_name in spatial_vars:
         var = nc._require_raster_variable(var_name)
         band_names = list(var._band_dim_names)
@@ -2298,6 +2440,9 @@ def _apply_to_container(nc: NetCDFBase, dim: str, op: _AlongDim) -> NetCDFBase:
             # would leave the source's units winning on every read.
             time_attrs=carried or None,
         )
+        # A variable without the dimension is copied as it is.
+        holds = op.holds if dim in var._band_dim_names else _Holds.VALUES
+        said[var_name] = (var, _said_of_result(var, holds))
         # The rebuilt container has no store to read time units from; carry the source
         # variables' so a variable taken from it still decodes its stamps. The first variable's
         # stand: it made the dimension, and one that disagrees was given its own (#2030).
@@ -2319,6 +2464,7 @@ def _apply_to_container(nc: NetCDFBase, dim: str, op: _AlongDim) -> NetCDFBase:
         op.caller,
         op.change_noun,
     )
+    cast("NetCDFBase", result)._describe_variables(said)
     return cast("NetCDFBase", result)
 
 
@@ -2330,10 +2476,12 @@ def _apply_per_variable(
     dropped: tuple[str, ...] = (),
     noun: str = "reduced",
     as_variable: bool | None = None,
+    holds: _Holds = _Holds.VALUES,
 ) -> NetCDFBase:
     """Rebuild a variable, or every gridded variable of a container, through `fn`.
 
-    `fn(var)` returns `(values, band_names, values_map, no_data, geotransform)`. Unlike
+    `fn(var)` returns `(values, band_names, values_map, no_data, geotransform)`, and may add the
+    last two of :class:`_Rebuilt`. Unlike
     `_apply_to_container`, which runs only on the variables spanning one named dimension, this runs
     on every gridded variable, so it serves the whole-variable operations — `transpose` (reorders
     band axes), the spatial `pad` (grows the grid), `coarsen` and `broadcast_like`. Auxiliary
@@ -2354,6 +2502,8 @@ def _apply_per_variable(
             `False` there while having real bands and an empty variable list, so it reached
             the container branch and was refused as "an empty container". Pass `True` to
             route such a raster down the single-variable path.
+        holds: What the cells of the result hold. The values of the source by default, since
+            `fn` moves or relabels them.
 
     Returns:
         NetCDFBase: The rebuilt variable or container.
@@ -2363,46 +2513,92 @@ def _apply_per_variable(
     """
     single = _reduces_as_a_variable(nc) if as_variable is None else as_variable
     if single:
-        values, band_names, values_map, ndv, geo = fn(nc)
+        made = _Rebuilt(*fn(nc))
         out: NetCDFBase = _variable_from_applied(
-            nc, _Applied(values, band_names, values_map, ndv), geotransform=geo
+            nc,
+            _Applied(made.values, made.band_names, made.values_map, made.no_data),
+            geotransform=made.geotransform,
+            holds=holds,
         )
     else:
-        rg = nc._working_group()
-        spatial_vars = nc._spatial_variable_names(rg)
-        # The *gridded* inventory, not `variable_names`: a container can hold variables and
-        # still have nothing to fan out over (every array 1-D). The loop below then leaves
-        # `result` and `grid` as `None` and `_stamped` fails with
-        # `TypeError: 'NoneType' object is not iterable`, which is not a refusal.
-        if not spatial_vars:
-            raise ValueError(f"Cannot {caller} an empty container (no data variables).")
-        aux_vars = nc._carryable_aux_names(rg, spatial_vars)
-        result: NetCDFBase | None = None
-        grid: tuple | None = None
-        time_attrs: dict[str, tuple[str, str]] = {}
-        for var_name in spatial_vars:
-            var = nc._require_raster_variable(var_name)
-            values, band_names, values_map, ndv, geo = fn(var)
-            grid = geo if grid is None else grid
-            result = nc._stack_reduced_variable(
-                result,
-                var_name,
-                values,
-                geo,
-                crs_spec(var.epsg, var.crs),
-                ndv,
-                band_names,
-                values_map,
-                source=var,
-            )
-            time_attrs = {**var._kept_time_attrs(band_names), **time_attrs}
-        _stamped(cast("NetCDFBase", result), cast(tuple, grid))
-        cast("NetCDFBase", result)._band_dim_time_attrs = time_attrs
-        _carry_auxiliaries(
-            nc, cast("NetCDFBase", result), rg, aux_vars, list(dropped), caller, noun
+        out = _rebuilt_container(
+            nc,
+            lambda var, _: fn(var),
+            caller=caller,
+            dropped=dropped,
+            noun=noun,
+            holds=holds,
         )
-        out = cast("NetCDFBase", result)
     return out
+
+
+def _rebuilt_container(
+    nc: NetCDFBase,
+    fn: Callable[[NetCDFBase, str], tuple],
+    *,
+    caller: str,
+    dropped: tuple[str, ...] = (),
+    noun: str = "reduced",
+    holds: _Holds = _Holds.VALUES,
+) -> NetCDFBase:
+    """The container branch of :func:`_apply_per_variable`, whose `fn` also gets the name.
+
+    Args:
+        nc: The container.
+        fn: Builds a result variable from the variable and its name in the container, which has
+            the group in it, as `sensor/w`.
+        caller: As :func:`_apply_per_variable` takes it.
+        dropped: As :func:`_apply_per_variable` takes it.
+        noun: As :func:`_apply_per_variable` takes it.
+        holds: As :func:`_apply_per_variable` takes it.
+
+    Returns:
+        NetCDFBase: The rebuilt container.
+
+    Raises:
+        ValueError: The container has no data variables.
+    """
+    rg = nc._working_group()
+    spatial_vars = nc._spatial_variable_names(rg)
+    # The *gridded* inventory, not `variable_names`: a container can hold variables and
+    # still have nothing to fan out over (every array 1-D). The loop below then leaves
+    # `result` and `grid` as `None` and `_stamped` fails with
+    # `TypeError: 'NoneType' object is not iterable`, which is not a refusal.
+    if not spatial_vars:
+        raise ValueError(f"Cannot {caller} an empty container (no data variables).")
+    aux_vars = nc._carryable_aux_names(rg, spatial_vars)
+    result: NetCDFBase | None = None
+    grid: tuple | None = None
+    time_attrs: dict[str, tuple[str, str]] = {}
+    said: dict[str, tuple[NetCDFBase, dict[str, Any]]] = {}
+    for var_name in spatial_vars:
+        var = nc._require_raster_variable(var_name)
+        made = _Rebuilt(*fn(var, var_name))
+        grid = made.geotransform if grid is None else grid
+        result = nc._stack_reduced_variable(
+            result,
+            var_name,
+            made.values,
+            made.geotransform,
+            crs_spec(var.epsg, var.crs),
+            made.no_data,
+            made.band_names,
+            made.values_map,
+            source=var,
+            time_attrs=made.time_attrs,
+        )
+        said[var_name] = (var, _said_of_result(var, made.holds or holds))
+        dates = made.time_attrs
+        if dates is None:
+            dates = var._kept_time_attrs(made.band_names)
+        time_attrs = {**dates, **time_attrs}
+    _stamped(cast("NetCDFBase", result), cast(tuple, grid))
+    cast("NetCDFBase", result)._band_dim_time_attrs = time_attrs
+    _carry_auxiliaries(
+        nc, cast("NetCDFBase", result), rg, aux_vars, list(dropped), caller, noun
+    )
+    cast("NetCDFBase", result)._describe_variables(said)
+    return cast("NetCDFBase", result)
 
 
 def _carry_auxiliaries(

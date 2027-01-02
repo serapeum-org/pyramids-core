@@ -6,6 +6,9 @@ was well in memory, and the result could not be saved.
 
 from __future__ import annotations
 
+import shutil
+import warnings
+from contextlib import nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +17,8 @@ from osgeo import gdal
 
 from pyramids.base.crs import sr_from_epsg
 from pyramids.netcdf import ExtraDimensions, GeoReference, NetCDF
+
+DATA = Path(__file__).parents[2] / "data" / "netcdf"
 
 pytestmark = pytest.mark.core
 
@@ -216,6 +221,209 @@ def test_single_values_are_kept_in_every_group(name, streamed, either, tmp_path)
     assert root.OpenMDArrayFromFullname("/sensor/offset").ReadAsArray() == 2.5
     assert root.OpenMDArrayFromFullname("/station/height").ReadAsArray() == 7
     assert root.OpenMDArrayFromFullname("/setup/first/gain").ReadAsArray() == 8
+
+
+def _two_instruments(
+    path: Path, depths: dict, *, text: bool = False, bare: str = ""
+) -> Path:
+    """A grid, and in each group a series on a `depth` of its own, without labels in `bare`."""
+    dataset = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER | gdal.OF_UPDATE)
+    root = dataset.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    kind = gdal.ExtendedDataType.CreateString() if text else number
+    for name, values in depths.items():
+        group = root.CreateGroup(name)
+        depth = group.CreateDimension("depth", None, None, len(values))
+        if name != bare:
+            axis = group.CreateMDArray("depth", [depth], kind)
+            axis.SetUnit("m")
+            axis.Write(values if text else np.array(values, float))
+        series = group.CreateMDArray("salt", [depth], number)
+        series.Write(np.arange(len(values)) + 10.0)
+    return path
+
+
+def _depths(path: Path) -> dict[str, tuple]:
+    """The labels that the series of each group lies on, and their unit."""
+    root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+    axes = {
+        name: root.OpenGroup(name).OpenMDArray("salt").GetDimensions()[0]
+        for name in ("a", "b")
+    }
+    labels = {name: axis.GetIndexingVariable() for name, axis in axes.items()}
+    return {
+        name: (list(one.Read() if one.GetDataType().GetClass() else one.ReadAsArray()),)
+        + (one.GetUnit(),)
+        for name, one in labels.items()
+    }
+
+
+@pytest.mark.parametrize("name, streamed", WAYS)
+@pytest.mark.parametrize(
+    "a, b, text",
+    [
+        ([1.0, 2.0], [8.0, 9.0], False),
+        ([1.0, 2.0], [2.0, 1.0], False),
+        ([1.0, 2.0], [8.0, 9.0, 10.0], False),
+        (["near", "far"], ["low", "high"], True),
+    ],
+    ids=["other labels", "another order", "another length", "text"],
+)
+def test_a_series_keeps_the_labels_of_its_group(
+    a, b, text, name, streamed, grouped, tmp_path
+):
+    """The two were on one axis, so one series had the labels of the other (#2153)."""
+    _two_instruments(grouped, {"a": a, "b": b}, text=text)
+    with (
+        pytest.warns(UserWarning, match="depth_") if len(a) == len(b) else nullcontext()
+    ):
+        path = _written(name, streamed, grouped, tmp_path)
+    assert _depths(path) == {"a": (a, "m"), "b": (b, "m")}
+
+
+@pytest.mark.parametrize("name, streamed", WAYS)
+def test_equal_labels_share_one_axis(name, streamed, grouped, tmp_path):
+    """There is nothing to tell apart, and nothing to say."""
+    _two_instruments(grouped, {"a": [1.0, 2.0], "b": [1.0, 2.0]})
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*depth")
+        path = _written(name, streamed, grouped, tmp_path)
+    root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+    assert [one for one in root.GetMDArrayNames() if "depth" in one] == ["depth"]
+    assert _depths(path) == {"a": ([1.0, 2.0], "m"), "b": ([1.0, 2.0], "m")}
+
+
+@pytest.mark.parametrize("name, streamed", WAYS)
+@pytest.mark.parametrize("labels", [None, [101.0, 102.0, 103.0]])
+def test_an_axis_whose_name_is_free_keeps_it(name, streamed, labels, grouped, tmp_path):
+    """`station` is not `station_id`, whether that has the same labels or none."""
+    dataset = gdal.OpenEx(str(grouped), gdal.OF_MULTIDIM_RASTER | gdal.OF_UPDATE)
+    root = dataset.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    for axis, series, values in (
+        ("station_id", "moisture", labels),
+        ("station", "wind", [101.0, 102.0, 103.0]),
+    ):
+        dimension = root.CreateDimension(axis, None, None, 3)
+        if values:
+            root.CreateMDArray(axis, [dimension], number).Write(np.array(values))
+        root.CreateMDArray(series, [dimension], number).Write(np.ones(3))
+    del dataset, root, dimension
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*station")
+        path = _written(name, streamed, grouped, tmp_path)
+    root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+    axis = root.OpenMDArray("wind").GetDimensions()[0]
+    assert axis.GetName() == "station"
+    assert axis.GetIndexingVariable().ReadAsArray().tolist() == [101.0, 102.0, 103.0]
+    assert root.OpenMDArray("moisture").GetDimensions()[0].GetName() == "station_id"
+
+
+@pytest.mark.parametrize("name, streamed", WAYS)
+@pytest.mark.parametrize("bare", ["a", "b"])
+def test_an_axis_without_labels_gets_none_of_another_group(
+    bare, name, streamed, grouped, tmp_path
+):
+    """Nobody said at what depths that series is."""
+    _two_instruments(grouped, {"a": [1.0, 2.0], "b": [8.0, 9.0]}, bare=bare)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        path = _written(name, streamed, grouped, tmp_path)
+    root = gdal.OpenEx(str(path), gdal.OF_MULTIDIM_RASTER).GetRootGroup()
+    axes = {
+        group: root.OpenGroup(group).OpenMDArray("salt").GetDimensions()[0]
+        for group in ("a", "b")
+    }
+    # GDAL may call the series itself the coordinate of an axis that has none.
+    labels = axes[bare].GetIndexingVariable()
+    assert labels is None or labels.GetName() == "salt"
+    other = axes["b" if bare == "a" else "a"].GetIndexingVariable()
+    assert other.ReadAsArray().tolist() == ([8.0, 9.0] if bare == "a" else [1.0, 2.0])
+
+
+def test_so_does_one_that_is_added_from_another_store(grouped, tmp_path):
+    """`variables.add` copies in the same way."""
+    other = tmp_path / "other.nc"
+    shutil.copy(grouped, other)
+    _two_instruments(grouped, {"a": [1.0, 2.0]})
+    _two_instruments(other, {"b": [8.0, 9.0]})
+    store = NetCDF.read_file(grouped).copy()
+    store.variables.add(NetCDF.read_file(grouped), "a/salt")
+    with pytest.warns(UserWarning, match="depth_2"):
+        store.variables.add(NetCDF.read_file(other), "b/salt")
+    root = store._raster.GetRootGroup()
+    axis = root.OpenMDArray("salt-new").GetDimensions()[0]
+    assert axis.GetIndexingVariable().ReadAsArray().tolist() == [8.0, 9.0]
+
+
+@pytest.mark.parametrize("file", ["stag-str", "curv"])
+@pytest.mark.parametrize("onto", ["the source", "the result"])
+def test_a_variable_that_is_added_goes_on_the_grid_of_the_store(file, onto):
+    """These files have no labels on their axes, and the result of an operation has them."""
+    path, name, along = {
+        "stag-str": ("none__17v__1d1-2d5-3d6-4d5__stag-str.nc", "T", "Time"),
+        "curv": ("none__4v__1d1-2d2-3d1__curv.nc", "Tair", "time"),
+    }[file]
+    source = NetCDF.read_file(DATA / path)
+    store, other = source.copy(), source.cumsum(along)
+    if onto == "the result":
+        store, other = other, store
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", message=".*written as")
+        store.variables.add(other, name)
+    root = store._raster.GetRootGroup()
+    axes = {
+        one: [axis.GetName() for axis in root.OpenMDArray(one).GetDimensions()]
+        for one in (name, f"{name}-new")
+    }
+    assert axes[name] == axes[f"{name}-new"]
+    assert store.get_variable(f"{name}-new").geotransform == (
+        store.get_variable(name).geotransform
+    )
+
+
+def test_a_mask_on_plain_axes_keeps_its_place_on_the_map():
+    """`y` and `x` are those of the store, also when nobody gave them labels."""
+    grid = GeoReference(geo=(10.0, 1.0, 0.0, 44.0, 0.0, -1.0), epsg=4326)
+    store = NetCDF.from_array(np.ones((4, 4)), geo_ref=grid, variable_name="t")
+    plain = gdal.GetDriverByName("MEM").CreateMultiDimensional("")
+    root = plain.GetRootGroup()
+    axes = [root.CreateDimension(name, None, None, 4) for name in ("y", "x")]
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    root.CreateMDArray("mask", axes, number).Write(np.eye(4))
+    store.variables.add(NetCDF(plain), "mask")
+    assert store.get_variable("mask").geotransform == grid.geo
+    np.testing.assert_array_equal(
+        store.get_variable("mask").read_array(),
+        NetCDF(plain).get_variable("mask").read_array(),
+    )
+    assert "mask" in store._spatial_variable_names()
+
+
+@pytest.mark.parametrize(
+    "calculate, expected",
+    [
+        (lambda one: one * 2.0, lambda cells: cells * 2.0),
+        (lambda one: one - one, lambda cells: cells * 0.0),
+        (lambda one: one.analysis.clip(0.0, 150.0), lambda cells: cells.clip(0, 150)),
+        (lambda one: one.analysis.fillna(0.0), lambda cells: cells),
+    ],
+    ids=["times", "two stores", "clip", "fillna"],
+)
+@pytest.mark.parametrize("at_the_root", [True, False])
+def test_an_operation_on_the_values_reaches_the_groups(
+    calculate, expected, at_the_root, tmp_path
+):
+    """Three variables have the name `w`, and one of them is told from the others by its group."""
+    store = NetCDF.read_file(_store(tmp_path / "in.nc", at_the_root=at_the_root))
+    made = calculate(store)
+    names = {"sensor/w", "sensor/deep/w", "other/w"} | ({"v"} if at_the_root else set())
+    for name in names:
+        np.testing.assert_allclose(
+            made.get_variable(name).read_array(),
+            expected(store.get_variable(name).read_array()),
+        )
+    assert made.get_variable("sensor/quality").values.tolist() == [1.0, 2.0, 3.0]
 
 
 def test_names_are_the_same_in_memory_and_in_the_file(grouped, tmp_path):

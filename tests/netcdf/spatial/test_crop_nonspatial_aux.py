@@ -217,7 +217,7 @@ class TestCropNonSpatialAux:
         with pytest.warns(UserWarning, match="span the reduced dimension"):
             reduced = cube.reduce("valid_time", "mean")
         assert "t2m" in reduced.variable_names, "spatial t2m should be reduced"
-        assert "number" not in reduced.variable_names, (
+        assert "number" not in reduced._readable_variable_names(), (
             "an aux variable spanning the reduced dim must be dropped"
         )
         assert reduced.get_variable("t2m").band_count == 1, "valid_time collapsed to 1"

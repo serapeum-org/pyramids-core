@@ -207,7 +207,10 @@ class TestApplyMultiBand:
             no_data_value=-9999.0,
             geo_ref=GeoReference(top_left_corner=(0.0, 2.0), cell_size=1.0, epsg=4326),
         )
-        out = ds.analysis.apply(lambda v: v * 2).io.read_array()
+        result = ds.analysis.apply(lambda v: v * 2)
+        out = result.io.read_array()
+        assert result.no_data_value == (-9999.0, -9999.0), "the result must say so"
+        assert np.ma.getmaskarray(result.io.read_array(masked=True)).sum() == 2
         assert out[0, 0, 1] == -9999.0, "band 0 gap must be preserved"
         assert out[1, 1, 0] == -9999.0, "band 1 gap must be preserved"
         assert out[0, 0, 0] == 2.0, "band 0 domain must double"

@@ -383,6 +383,14 @@ class TestGribBandMetadata:
         meta = grib_band_metadata(open_grib(grib_path))
         assert [m["band"] for m in meta] == [1, 2], f"Unexpected band indices: {meta}"
 
+    def test_a_template_with_one_value_has_no_parameter_number(
+        self, grib_path, monkeypatch
+    ):
+        """A template that holds only the category answers `None` for the number."""
+        monkeypatch.setattr("pyramids.grib._assembled_values", lambda metadata: [2])
+        entry = grib_band_metadata(open_grib(grib_path))[0]
+        assert (entry["parameter_category"], entry["parameter_number"]) == (2, None)
+
     def test_exposes_expected_keys(self, grib_path):
         """Each entry exposes the documented GRIB fields.
 

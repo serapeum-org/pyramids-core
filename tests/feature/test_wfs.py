@@ -317,12 +317,12 @@ class TestFromWfs:
 @pytest.mark.slow
 @pytest.mark.live
 class TestLiveWfs:
-    ENDPOINT = "https://ows.terrestris.de/osm/service"
+    ENDPOINT = "https://demo.mapserver.org/cgi-bin/wfs"
 
     def test_live_read(self):
         """Exercise the real OGR WFS driver against a public endpoint (override via env)."""
         endpoint = os.environ.get("PYRAMIDS_WFS_ENDPOINT", self.ENDPOINT)
-        typename = os.environ.get("PYRAMIDS_WFS_TYPENAME", "osm:osm-fuel")
+        typename = os.environ.get("PYRAMIDS_WFS_TYPENAME", "ms:cities")
         fc = FeatureCollection.from_wfs(endpoint, typename=typename, max_features=5)
         assert isinstance(fc, FeatureCollection)
         assert len(fc) <= 5

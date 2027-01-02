@@ -6,8 +6,8 @@ but a value *transform* like `clip` works in physical space and drops the packin
 re-stamping the source recipe corrupts it. On `cf__20v__…`, `blh` is CF-packed
 (`scale≈0.10873938, offset≈3570.14`); routing `clip(0, 1)` through the fan-out returned
 `blh` as `3570.2524…` (`1.0 × scale + offset`) instead of `1.0`, which is why `clip` refused
-a container. The fan-out now takes a `value_preserving` flag; `clip` fans out with it
-`False`, skipping the re-stamp, so a container clamps every variable correctly.
+a container. An operation on the values does not go through that fan-out (#2161), so a container
+clamps every variable correctly.
 """
 
 from __future__ import annotations

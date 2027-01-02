@@ -1028,7 +1028,7 @@ class TestTheResultKeepsItsType:
 
 
 class TestAContainerIsRefusedByName:
-    """A container has no raster of its own, and all six members say so the same way."""
+    """A container has no raster of its own, and the members say so the same way."""
 
     @staticmethod
     def _container() -> NetCDFBase:
@@ -1046,16 +1046,17 @@ class TestAContainerIsRefusedByName:
         )
 
     @pytest.mark.parametrize(
-        "member", ["where", "fillna", "isnull", "notnull", "equals", "identical"]
+        "member", ["where", "isnull", "notnull", "equals", "identical"]
     )
     def test_the_refusal_names_the_member_the_caller_called(self, member: str):
-        """Five of the six answered a message about `read_array`, which nobody called.
+        """Four of the five answered a message about `read_array`, which nobody called.
 
         Test scenario:
-            `where` got a bespoke refusal in round 1 and the other five fell through to
+            `where` got a bespoke refusal in round 1 and the others fell through to
             the generic container guard: "Spatial operations are not supported on the
             NetCDFBase container. Use nc.get_variable('var_name').read_array(...) instead."
-            The documentation advertises all six together, so they refuse alike.
+            The documentation advertises them together, so they refuse alike. `fillna` is one of
+            them and works on every variable (#2161).
 
         Args:
             member: The member under test.
@@ -1063,7 +1064,6 @@ class TestAContainerIsRefusedByName:
         container = self._container()
         arguments = {
             "where": (np.ones((2, 2, 2), dtype=bool),),
-            "fillna": (0.0,),
             "equals": (container,),
             "identical": (container,),
         }
@@ -1075,8 +1075,8 @@ class TestAContainerIsRefusedByName:
     def test_the_refusal_names_a_variable_to_call_it_on(self):
         """A refusal that does not say what to do instead is half a refusal."""
         container = self._container()
-        with pytest.raises(ValueError, match=r"get_variable\('t'\).fillna"):
-            container.analysis.fillna(0.0)
+        with pytest.raises(ValueError, match=r"get_variable\('t'\).analysis.isnull"):
+            container.analysis.isnull()
 
     def test_a_variable_compared_with_a_container_still_answers_false(self):
         """The guard is about the receiver; anything may be the other operand."""

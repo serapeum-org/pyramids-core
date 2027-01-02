@@ -178,3 +178,61 @@ class TestGreedyColors:
         grid = _grid()
         with pytest.raises(ValueError, match="rule"):
             grid.greedy_colors(rule="bishop")
+
+
+class TestSliverOverlap:
+    """`max_overlap` lets areas overlapping by a sliver count as neighbours (issue #2166)."""
+
+    @staticmethod
+    def _sliver() -> FeatureCollection:
+        """Two unit boxes overlapping by a 0.001-wide sliver (0.1% of each area)."""
+        cells = [box(0, 0, 1, 1), box(0.999, 0, 2, 1)]
+        return FeatureCollection(gpd.GeoDataFrame(geometry=cells, crs="EPSG:4326"))
+
+    @pytest.mark.parametrize("rule", ["queen", "rook"])
+    def test_sliver_counts_as_neighbour_with_max_overlap(self, rule: str):
+        """A sliver overlap within the tolerance is a neighbour under both rules."""
+        assert self._sliver().adjacency(rule=rule, max_overlap=0.01) == {0: [1], 1: [0]}
+
+    def test_default_still_excludes_any_overlap(self):
+        """The default max_overlap=0.0 keeps today's result: an overlap is not a neighbour."""
+        assert self._sliver().adjacency() == {0: [], 1: []}
+
+    def test_greedy_colors_splits_the_sliver_pair(self):
+        """With the pair joined, the two boxes get distinct classes."""
+        assert self._sliver().greedy_colors(max_overlap=0.01).tolist() == [0, 1]
+
+    def test_greedy_colors_default_leaves_them_one_class(self):
+        """Without the tolerance the unjoined boxes share a class."""
+        assert self._sliver().greedy_colors().tolist() == [0, 0]
+
+    def test_half_overlap_is_not_a_neighbour(self):
+        """An overlap larger than the tolerance (half a box) is still excluded."""
+        cells = [box(0, 0, 2, 1), box(1, 0, 3, 1)]
+        fc = FeatureCollection(gpd.GeoDataFrame(geometry=cells, crs="EPSG:4326"))
+        assert fc.adjacency(max_overlap=0.01) == {0: [], 1: []}
+
+    def test_contained_box_is_not_a_neighbour(self):
+        """A box wholly inside another overlaps by 100%, far above the tolerance."""
+        cells = [box(0, 0, 3, 3), box(1, 1, 2, 2)]
+        fc = FeatureCollection(gpd.GeoDataFrame(geometry=cells, crs="EPSG:4326"))
+        assert fc.adjacency(max_overlap=0.01) == {0: [], 1: []}
+
+    @pytest.mark.parametrize("rule", ["queen", "rook"])
+    def test_grid_neighbours_unchanged_by_max_overlap(self, rule: str):
+        """A tolerance does not change a grid whose cells only touch (no overlap)."""
+        grid = _grid()
+        assert grid.adjacency(rule=rule, max_overlap=0.01) == grid.adjacency(rule=rule)
+
+    @pytest.mark.parametrize("bad", [-0.01, float("nan"), float("inf")])
+    def test_negative_or_non_finite_max_overlap_raises(self, bad: float):
+        """A negative or non-finite tolerance is refused."""
+        areas = self._sliver()
+        with pytest.raises(ValueError, match="max_overlap"):
+            areas.adjacency(max_overlap=bad)
+
+    def test_greedy_colors_propagates_bad_max_overlap(self):
+        """greedy_colors refuses a bad tolerance via the adjacency it delegates to."""
+        fc = self._sliver()
+        with pytest.raises(ValueError, match="max_overlap"):
+            fc.greedy_colors(max_overlap=-1.0)

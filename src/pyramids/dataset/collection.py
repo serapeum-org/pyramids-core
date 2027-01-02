@@ -2168,13 +2168,20 @@ class _ColSeries(_CollectionEngine):
                 result out of it: :meth:`pad` a collection of one empty step, and
                 :meth:`weighted` a grid of gaps.
         """
-        datasets = self._dc.datasets
-        if not datasets:
+        self._refuse_an_empty_collection()
+        return self._dc._stack_timesteps(self._dc.datasets, band=None)
+
+    def _refuse_an_empty_collection(self) -> None:
+        """Raise when there is no timestep to compute along.
+
+        Raises:
+            ValueError: The collection has no timesteps.
+        """
+        if self._dc.time_length == 0:
             raise ValueError(
                 "cannot compute along the time axis of an empty collection "
                 "(time_length == 0)."
             )
-        return self._dc._stack_timesteps(datasets, band=None)
 
     def _cube(self, *, lazy: bool | None = None) -> Any:
         """The stack as a dask cube (streaming) or an eager numpy cube, for the along-time analytics.
@@ -2194,12 +2201,17 @@ class _ColSeries(_CollectionEngine):
 
         Returns:
             A dask `(time, [band,] rows, cols)` cube, or the eager numpy equivalent.
+
+        Raises:
+            OptionalPackageDoesNotExist: `lazy` is `True` and there is no backend.
+            ValueError: The collection has no timesteps, whichever cube is asked for.
         """
-        if lazy is False:
-            return self._stacked_cube()
-        if lazy is True:
-            return self._dc.data
-        return self._dc.data if _lazy_backend_available() else self._stacked_cube()
+        if lazy is True or (lazy is None and _lazy_backend_available()):
+            self._refuse_an_empty_collection()
+            cube = self._dc.data
+        else:
+            cube = self._stacked_cube()
+        return cube
 
     def _cube_nodata(self) -> Any:
         """The collection's declared no-data value for :meth:`_stacked_cube`, `None` if NaN.
@@ -6209,20 +6221,20 @@ class DatasetCollection(CFHistoryMixin):
                 holds its centre, and `False` also leaves out a cell that
                 sticks out of the bounding box of the polygon. To keep the
                 cells that the polygon only touches, pass
-                `all_touched=True`. A raster mask takes no notice of it.
-                Default is True.
+                `all_touched=True`. With a `bbox`, `True` keeps every cell
+                that the box overlaps already. A raster mask takes no notice
+                of it. Default is True.
             bbox (Bbox | list[float] | None, keyword-only):
                 `(west, south, east, north)` quadruple in the CRS named by
-                `epsg`. Internally wrapped in a one-row
-                :class:`FeatureCollection` (built once and reused across
-                timesteps), and cropped to as any other polygon. Mutually
-                exclusive with `mask`.
+                `epsg`. Every cell that the box overlaps is kept, as in the
+                crop of one raster. Mutually exclusive with `mask`.
             epsg (Any, keyword-only):
                 CRS for `bbox` — anything `geopandas` accepts. Defaults to
                 the collection's own CRS.
             all_touched (bool, keyword-only):
-                Keep every cell that the polygon or the box touches, and not
-                only those whose centre it holds. Default is False.
+                Keep every cell that the polygon touches, and not only those
+                whose centre it holds. A `bbox` does so already. Default is
+                False.
             compute: Whether to run the operation now. `True` (the default)
                 applies it immediately. `False` returns a dask `Delayed`
                 that produces the result when computed, so several
@@ -6303,8 +6315,10 @@ class DatasetCollection(CFHistoryMixin):
                 "crop requires a `mask` or a `bbox` (west, south, east, north)"
             )
         check_all_touched(mask, touch, all_touched)
+        # A box keeps every cell that it overlaps, as on one raster. `touch=False` asks for less.
+        touched = all_touched or (bbox is not None and touch)
         return self._apply_operator(
-            _named_op("spatial.crop", mask, touch=touch, all_touched=all_touched),
+            _named_op("spatial.crop", mask, touch=touch, all_touched=touched),
             inplace=inplace,
             compute=compute,
         )

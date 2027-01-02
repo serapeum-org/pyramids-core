@@ -844,13 +844,23 @@ class TestCrop:
         soil_raster: gdal.Dataset,
         aligned_raster: gdal.Dataset,
     ):
-        # the soil raster has epsg=2116 and
-        # Geotransform = (830606.744300001, 30.0, 0.0, 1011325.7178760837, 0.0, -30.0)
-        # the aligned_raster has an epsg = 32618 and
-        # Geotransform = (432968.1206170588, 4000.0, 0.0, 520007.787999178, 0.0, -4000.0)
-        mask_obj = Dataset(soil_raster)
-        aligned_raster = Dataset(aligned_raster)
-        aligned_raster.spatial._crop_with_raster(mask_obj)
+        """A mask on another grid and in another CRS keeps the cells and the grid of the source.
+
+        Test scenario:
+            The source has cells of 4 km in EPSG 32618, and the mask cells of 30 m in EPSG 3116. The mask
+            does not reach the first row of the source, so that row goes.
+        """
+        source = Dataset(aligned_raster)
+        cropped = source.spatial._crop_with_raster(Dataset(soil_raster))
+
+        assert cropped.epsg == 32618
+        assert cropped.geotransform == pytest.approx(
+            (432968.1206170588, 4000.0, 0.0, 516007.787999178, 0.0, -4000.0)
+        )
+        after = cropped.io.read_array()
+        kept = ~np.isclose(after, cropped.no_data_value[0], rtol=0.001)
+        assert 0 < kept.sum() < kept.size
+        np.testing.assert_array_equal(after[kept], source.io.read_array()[1:][kept])
 
 
 class TestCropAlignedTiling:
@@ -936,6 +946,21 @@ class TestCropAlignedTiling:
             eager,
             err_msg="Tiled raster-mask path must match the eager numpy-mask path",
         )
+
+    def test_a_packed_mask_hides_the_same_cells_as_a_plain_one(self):
+        """The no-data value of a packed mask is a stored value, so the mask is read as stored."""
+        geo = GeoReference(geo=(0.0, 1.0, 0.0, 7.0, 0.0, -1.0), epsg=4326)
+        values = np.arange(49.0).reshape(7, 7)
+        stored = np.full((7, 7), 10, dtype="int16")
+        stored[:, 5:] = -9999
+        source = Dataset.from_array(values, geo_ref=geo, no_data_value=-1.0)
+        mask = Dataset.from_array(stored, geo_ref=geo, no_data_value=-9999)
+        mask.raster.GetRasterBand(1).SetScale(0.1)
+
+        cropped = source.spatial._crop_aligned(mask).io.read_array()
+
+        assert (cropped[:, 5:] == -1).all()
+        np.testing.assert_array_equal(cropped[:, :5], values[:, :5])
 
 
 class TestCropWithPolygon:

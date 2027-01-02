@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 from typing import List
 
@@ -89,8 +90,11 @@ def src_set_no_data_value() -> Dataset:
 
 
 @pytest.fixture(scope="function")
-def src_update() -> Dataset:
-    return gdal.Open("tests/data/acc4000-update.tif", gdal.GA_Update)
+def src_update(tmp_path: Path) -> Dataset:
+    """A copy, because the tests that open it change the file."""
+    return gdal.Open(
+        str(shutil.copy("tests/data/acc4000-update.tif", tmp_path)), gdal.GA_Update
+    )
 
 
 @pytest.fixture(scope="function")
@@ -284,11 +288,6 @@ def aligned_raster() -> Dataset:
 
 
 @pytest.fixture(scope="module")
-def aligned_raster_arr(aligned_raster) -> np.ndarray:
-    return aligned_raster.ReadAsArray()
-
-
-@pytest.fixture(scope="module")
 def rasters_folder_path() -> str:
     return "tests/data/geotiff/raster-folder"
 
@@ -353,11 +352,6 @@ def crop_by_wrap_touch_false_result() -> gdal.Dataset:
 @pytest.fixture(scope="module")
 def raster_mask() -> Dataset:
     return gdal.Open("tests/data/raster_mask.tif")
-
-
-@pytest.fixture(scope="module")
-def basin_polygon() -> gpd.GeoDataFrame:
-    return gpd.read_file("tests/data/basin.geojson")
 
 
 @pytest.fixture(scope="module")

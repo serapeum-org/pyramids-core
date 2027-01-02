@@ -344,10 +344,8 @@ class TestScalarOperandsOnSubclasses:
         [operator.add, operator.sub, operator.mul, operator.truediv, operator.ge],
         ids=["add", "sub", "mul", "truediv", "ge"],
     )
-    def test_a_container_refuses_anything_it_must_compute(
-        self, tmp_path, apply_operator
-    ):
-        """A root container has no single raster to compute over.
+    def test_a_container_computes_over_its_variables(self, tmp_path, apply_operator):
+        """A root container has no single raster, so each variable is computed.
 
         Args:
             tmp_path: pytest temp directory.
@@ -358,8 +356,8 @@ class TestScalarOperandsOnSubclasses:
             np.full((4, 4), 10.0, "float32"), geo_ref=GEO_REF, variable_name="t"
         ).to_file(path)
         container = NetCDFBase.read_file(path)
-        with pytest.raises(ValueError, match="get_variable"):
-            apply_operator(container, 2)
+        result = apply_operator(container, 2).get_variable("t")
+        assert np.unique(result.read_array()).tolist() == [apply_operator(10.0, 2)]
 
     @pytest.mark.parametrize(
         ("apply_operator", "scalar", "commutes"),

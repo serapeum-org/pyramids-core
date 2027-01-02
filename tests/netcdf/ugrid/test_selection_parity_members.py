@@ -648,6 +648,20 @@ class TestDictRoundTrip:
             np.asarray(rebuilt["d"].data), np.asarray(mesh["d"].data)
         )
 
+    def test_a_node_variable_stays_on_the_nodes(self):
+        """The payload says where a variable lives, for a mesh with as many nodes as faces."""
+        mesh = MeshDataset.from_arrays(
+            node_x=np.array([0.0, 1.0, 1.0, 0.0]),
+            node_y=np.array([0.0, 0.0, 1.0, 1.0]),
+            face_node_connectivity=np.array(
+                [[0, 1, 2], [0, 2, 3], [0, 1, 3], [1, 2, 3]]
+            ),
+            data={"d": np.arange(4.0)},
+            data_locations={"d": "node"},
+        )
+        rebuilt = MeshDataset.from_dict(mesh.interop.to_dict())
+        assert rebuilt["d"].location == "node"
+
     def test_the_face_count_survives_the_round_trip(self):
         """Connectivity is carried, not re-derived."""
         mesh = _mesh([[1.0, 3.0], [2.0, 4.0]])

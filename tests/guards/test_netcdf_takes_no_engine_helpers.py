@@ -18,8 +18,20 @@ pytestmark = pytest.mark.core
 
 SOURCE = Path(__file__).resolve().parents[2] / "src" / "pyramids"
 ENGINES = "pyramids.dataset.engines"
-#: The engines that the NetCDF classes extend.
-EXTENDED = {"_Engine", "_IO", "_Analysis", "_Glyph"}
+#: The engines that the NetCDF classes extend. A whole store has a version of each of its own.
+EXTENDED = {
+    "_Engine",
+    "_IO",
+    "_Analysis",
+    "_Glyph",
+    "_Bands",
+    "_Cell",
+    "_COG",
+    "_Georef",
+    "_Spatial",
+    "_Terrain",
+    "_Vector",
+}
 
 
 def _taken_from_the_engines(source: str) -> set[str]:

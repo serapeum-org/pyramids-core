@@ -929,8 +929,8 @@ class TestAContainerIsRefusedByName:
     the windows answered a message about band dimensions that named no container. The wording
     matches the cell-wise members' refusal.
 
-    `squeeze` used to be on this list and is not any more: it reaches every variable through
-    the shared along-dimension route, as `isel` and `sel` now do. The seven that remain still
+    `squeeze` and `sortby` used to be on this list and are not any more: they reach every
+    variable, as `isel` and `sel` do. The seven that remain still
     cut one variable's bands, so a container is still the wrong receiver for them.
     """
 
@@ -942,7 +942,6 @@ class TestAContainerIsRefusedByName:
             ("thin", ({"time": 2},)),
             ("drop_isel", ()),
             ("drop_sel", ()),
-            ("sortby", ("time",)),
             ("drop_duplicates", ("time",)),
             ("expand_dims", ("member",)),
         ],

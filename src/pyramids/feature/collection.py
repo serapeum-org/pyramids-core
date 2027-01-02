@@ -3948,7 +3948,45 @@ class FeatureCollection(GeoDataFrame):
         values: np.ndarray = geometries.to_numpy()
         return values
 
-    def adjacency(self, *, rule: str = "queen") -> dict[int, list[int]]:
+    @staticmethod
+    def _is_contiguous(geometry: Any, other: Any, rule: str, overlap: float) -> bool:
+        """Whether `other` is a neighbour of `geometry` under `rule` and `overlap`.
+
+        Two polygons are neighbours when they `touches` (Queen: boundaries meet,
+        interiors stay disjoint) or, when `overlap` is positive, overlap by a sliver no
+        larger than `overlap` of the smaller area. The default `overlap=0.0` admits
+        touch contiguity only and skips the GEOS overlay entirely. Under `rook` the
+        shared part must be a one-dimensional edge, not a single point.
+
+        Args:
+            geometry: The polygon whose neighbours are being found.
+            other: The candidate polygon.
+            rule: `queen` (edge or vertex) or `rook` (edge only).
+            overlap: The overlap tolerance as a fraction of the smaller area; `0.0`
+                admits touch contiguity only.
+
+        Returns:
+            bool: `True` when `other` is a neighbour of `geometry`.
+        """
+        if geometry.touches(other):
+            shares_border = True
+        elif overlap <= 0.0:
+            # No tolerance, so a non-touching pair is never a neighbour; skipping here
+            # keeps the default path a single `touches` predicate (no GEOS overlay).
+            shares_border = False
+        else:
+            shared = geometry.intersection(other).area
+            shares_border = 0.0 < shared <= overlap * min(geometry.area, other.area)
+        result = shares_border
+        if result and rule == "rook":
+            # Rook needs a shared *edge*; a corner-only touch intersects in a point,
+            # whose length is 0, so it is dropped.
+            result = geometry.intersection(other).length > 0.0
+        return result
+
+    def adjacency(
+        self, *, rule: str = "queen", max_overlap: float = 0.0
+    ) -> dict[int, list[int]]:
         """Neighbour indices per polygon, by Queen or Rook contiguity.
 
         The topology the inherited planar operations do not expose: which polygons
@@ -3956,7 +3994,8 @@ class FeatureCollection(GeoDataFrame):
         -- an edge or a single vertex -- and **Rook** neighbours only when they share
         an edge (a one-dimensional boundary), so a pair meeting at just a corner is
         Queen-adjacent but not Rook. Overlapping polygons (shared interior) are not
-        neighbours of either kind.
+        neighbours of either kind by default, but `max_overlap` lets a small overlap
+        -- a digitised border that overshoots by a sliver -- count as a shared border.
 
         Built on the inherited `GeoDataFrame` spatial index and shapely predicates,
         so it needs no extra dependency, and it is purely topological -- the result
@@ -3970,13 +4009,22 @@ class FeatureCollection(GeoDataFrame):
         Args:
             rule: `queen` (default -- edge or vertex) or `rook` (edge only). Matched
                 case-insensitively.
+            max_overlap: The largest overlap, as a fraction of the smaller of the two
+                areas, that still counts as a shared border. Default `0.0` counts no
+                overlap (pure touch contiguity); e.g. `0.01` admits a pair overlapping
+                by up to 1% of the smaller area. Must be non-negative and finite, and
+                in practice below `1.0`: the overlap can be at most the whole smaller
+                area, so a tolerance of `1.0` or more admits even a fully contained
+                polygon. Below `1.0`, an overlap above the tolerance, a containment,
+                or two disjoint polygons are never neighbours.
 
         Returns:
             dict[int, list[int]]: For each polygon's row position, the sorted row
             positions of its neighbours.
 
         Raises:
-            ValueError: `rule` is neither `queen` nor `rook`.
+            ValueError: `rule` is neither `queen` nor `rook`, or `max_overlap` is
+                negative or not finite.
             InvalidGeometryError: A geometry is null/empty or not a polygon.
 
         Examples:
@@ -3993,6 +4041,20 @@ class FeatureCollection(GeoDataFrame):
                 [0, 1, 2, 3, 5, 6, 7, 8]
 
                 ```
+            - Two boxes overlapping by a 0.1% sliver are neighbours only once a
+              `max_overlap` admits them:
+                ```python
+                >>> import geopandas as gpd
+                >>> from shapely.geometry import box
+                >>> from pyramids.feature import FeatureCollection
+                >>> cells = [box(0, 0, 1, 1), box(0.999, 0, 2, 1)]
+                >>> areas = FeatureCollection(gpd.GeoDataFrame(geometry=cells, crs="EPSG:4326"))
+                >>> areas.adjacency()
+                {0: [], 1: []}
+                >>> areas.adjacency(max_overlap=0.01)
+                {0: [1], 1: [0]}
+
+                ```
 
         See Also:
             greedy_colors: A colouring of the graph this returns.
@@ -4000,29 +4062,29 @@ class FeatureCollection(GeoDataFrame):
         normalised = rule.strip().lower() if isinstance(rule, str) else rule
         if normalised not in {"queen", "rook"}:
             raise ValueError(f"rule must be 'queen' or 'rook', got {rule!r}")
+        overlap = self._finite_scalar("max_overlap", max_overlap)
+        if overlap < 0.0:
+            raise ValueError(f"max_overlap must be non-negative, got {max_overlap!r}")
         geometries = self._contiguity_geometries("adjacency")
         index = self.geometry.sindex
         neighbours: dict[int, list[int]] = {}
         for position, geometry in enumerate(geometries):
-            found: list[int] = []
-            for candidate in sorted(int(c) for c in index.query(geometry)):
-                if candidate == position:
-                    continue
-                other = geometries[candidate]
-                # `touches` is Queen: boundaries meet, interiors stay disjoint, so an
-                # overlap (shared interior) is excluded for both rules.
-                if not geometry.touches(other):
-                    continue
-                # Rook needs a shared *edge*; a corner-only touch intersects in a
-                # point, whose length is 0, so it is dropped.
-                if normalised == "rook" and geometry.intersection(other).length <= 0.0:
-                    continue
-                found.append(candidate)
-            neighbours[position] = found
+            neighbours[position] = [
+                candidate
+                for candidate in sorted(int(c) for c in index.query(geometry))
+                if candidate != position
+                and self._is_contiguous(
+                    geometry, geometries[candidate], normalised, overlap
+                )
+            ]
         return neighbours
 
     def greedy_colors(
-        self, *, rule: str = "queen", strategy: str = "balanced"
+        self,
+        *,
+        rule: str = "queen",
+        strategy: str = "balanced",
+        max_overlap: float = 0.0,
     ) -> np.ndarray:
         """A greedy topological colouring: no two adjacent polygons share a class.
 
@@ -4046,14 +4108,17 @@ class FeatureCollection(GeoDataFrame):
             rule: `queen` (default) or `rook`, passed through to :meth:`adjacency`.
             strategy: `balanced` (default) or `largest_first`. Matched
                 case-insensitively.
+            max_overlap: Passed through to :meth:`adjacency` -- the largest overlap,
+                as a fraction of the smaller area, that still counts as a shared
+                border. Default `0.0` (pure touch contiguity).
 
         Returns:
             np.ndarray: One integer class per polygon, as a 1-D array in row order
             (aligned with :meth:`adjacency`'s positional keys), smallest class `0`.
 
         Raises:
-            ValueError: `strategy` is not `balanced`/`largest_first`, or `rule` is
-                not `queen`/`rook`.
+            ValueError: `strategy` is not `balanced`/`largest_first`, `rule` is not
+                `queen`/`rook`, or `max_overlap` is negative or not finite.
             InvalidGeometryError: A geometry is null/empty or not a polygon.
 
         Examples:
@@ -4071,6 +4136,20 @@ class FeatureCollection(GeoDataFrame):
                 True
 
                 ```
+            - Two boxes overlapping by a 0.1% sliver share a class by default, but
+              a `max_overlap` separates them:
+                ```python
+                >>> import geopandas as gpd
+                >>> from shapely.geometry import box
+                >>> from pyramids.feature import FeatureCollection
+                >>> cells = [box(0, 0, 1, 1), box(0.999, 0, 2, 1)]
+                >>> areas = FeatureCollection(gpd.GeoDataFrame(geometry=cells, crs="EPSG:4326"))
+                >>> areas.greedy_colors().tolist()
+                [0, 0]
+                >>> areas.greedy_colors(max_overlap=0.01).tolist()
+                [0, 1]
+
+                ```
 
         See Also:
             adjacency: The neighbour graph this colours.
@@ -4080,7 +4159,7 @@ class FeatureCollection(GeoDataFrame):
             raise ValueError(
                 f"strategy must be 'balanced' or 'largest_first', got {strategy!r}"
             )
-        neighbours = self.adjacency(rule=rule)
+        neighbours = self.adjacency(rule=rule, max_overlap=max_overlap)
         count = len(neighbours)
         colors = np.full(count, -1, dtype=int)
         if chosen == "largest_first":

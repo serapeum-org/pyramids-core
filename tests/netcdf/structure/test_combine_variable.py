@@ -184,20 +184,13 @@ class TestCombineNetCDFVariable:
         assert np.allclose(np.asarray(written.io.read_array()), 6.0)
         assert written.geotransform == left.geotransform
 
-    def test_a_root_container_is_refused_by_the_read(self, tmp_path):
-        """A multidimensional container has no single grid to combine.
-
-        Test scenario:
-            `nc.combine(nc, ...)` on the root store raises the container guard, the same
-            one every spatial operation on a container hits.
-        """
+    def test_a_root_container_is_combined_variable_by_variable(self, tmp_path):
+        """`nc.combine(nc, ...)` on the root store takes the variables of the same name."""
         path = str(tmp_path / "root.nc")
         NetCDFBase.from_array(
             np.full((4, 4), 1.0, "float32"), geo_ref=GEO_REF, variable_name="t"
         ).to_file(path)
         container = NetCDFBase.read_file(path)
 
-        with pytest.raises(
-            ValueError, match="not supported on the NetCDFBase container"
-        ):
-            container.combine(container, np.subtract)
+        result = container.combine(container, np.subtract)
+        assert np.unique(result.get_variable("t").read_array()).tolist() == [0.0]

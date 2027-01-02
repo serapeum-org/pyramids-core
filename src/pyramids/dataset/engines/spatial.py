@@ -201,8 +201,9 @@ class _Spatial(_Engine["Dataset"]):
     def set_crs(self, crs: str | None = None, epsg: int | None = None) -> None:
         """Set the Coordinate Reference System (CRS).
 
-        Assign the CRS of the raster in place, from either a WKT string (``crs``) or an EPSG
-        code (``epsg``). Exactly one of the two must be supplied.
+        Assign the CRS of the raster in place, from either a WKT string (`crs`) or an EPSG
+        code (`epsg`). Exactly one of the two must be supplied. On a NetCDF container every
+        gridded variable gets it, and so does all that is made from the container.
 
         Args:
             crs (str | None):
@@ -222,7 +223,7 @@ class _Spatial(_Engine["Dataset"]):
         Raises:
             ReadOnlyError: If the dataset is opened read-only.
             TypeError: If the dataset is backed by an ASCII driver, which cannot store a CRS.
-            ValueError: If neither ``crs`` nor ``epsg`` is provided.
+            ValueError: If neither `crs` nor `epsg` is provided.
         """
         # ASCII cannot store a CRS in any mode, so that TypeError takes precedence
         # over the read-only guard below.
@@ -251,6 +252,8 @@ class _Spatial(_Engine["Dataset"]):
             sr = sr_from_epsg(cast(int, epsg))
             self._ds.raster.SetProjection(sr.ExportToWkt())
             self._ds._epsg = epsg
+        # The variables of a container have a CRS of their own.
+        self._ds._spread_crs()
         # A NetCDFBase container derives its CRS from its variables and memoises the
         # result, so both caches are stale now. Without this, clearing a
         # container's CRS is a no-op: `_get_crs` falls straight back to the
@@ -1924,7 +1927,8 @@ class _Spatial(_Engine["Dataset"]):
 
         Raises:
             TypeError: `alignment_src` is not a `RasterBase`, or `method` is not a string.
-            ValueError: `method` is not one of the supported interpolation methods.
+            ValueError: `method` is not one of the supported interpolation methods, or either
+                raster is a root NetCDF container, which has no bands of its own.
             CRSError: Either raster has no CRS. Aligning needs both, and
                 pyramids will not assume WGS 84 for an unprojected grid
                 (ARC-26).
@@ -1936,6 +1940,13 @@ class _Spatial(_Engine["Dataset"]):
                 "First parameter should be a Dataset, as Dataset.read_file returns, "
                 f"given {type(alignment_src)}"
             )
+        for raster in (self._ds, src):
+            if getattr(raster, "_is_root_container", False):
+                raise ValueError(
+                    "spatial.align() works on a single variable, not a root NetCDF container -- "
+                    "call get_variable(<name>) first, or call align() on the container itself, "
+                    "which fans out per variable and takes a container to align onto."
+                )
 
         # Validate/resolve the method up front so a bad name is rejected before any warp runs, even on the
         # same-CRS path (where `to_crs` below is skipped and would otherwise be the only validator).
