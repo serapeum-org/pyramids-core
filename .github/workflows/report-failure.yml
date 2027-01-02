@@ -49,9 +49,9 @@ jobs:
         run: |
           set -euo pipefail
           body="The run for ${GITHUB_SHA::9} failed, or ran out of time: ${RUN_URL}"
-          # The search matches words, so it also returns an issue whose title only contains this
-          # one. Comparing the whole title keeps the comment out of a neighbour's issue.
-          number=$(gh issue list --state open --search "in:title \"${TITLE}\"" \
+          # List the open issues and compare the whole title. A search matches words, so it also
+          # returns a similar title, and it does not see an issue that was opened seconds ago.
+          number=$(gh issue list --state open --limit 1000 \
             --json number,title --jq '[.[] | select(.title == env.TITLE)][0].number // empty')
           if [[ -n "${number}" ]]; then
             gh issue comment "${number}" --body "${body}"

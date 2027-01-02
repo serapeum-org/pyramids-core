@@ -81,7 +81,7 @@ _REPORTED = {
     "icu-pin-check.yml": ("report-failure", "github.event_name == 'schedule'"),
     "prune-caches.yml": ("report-failure", "github.event_name == 'schedule'"),
 }
-# Scheduled, and reports nothing by decision: the advisories it finds have no fix to apply (#2187).
+# Scheduled, and opens no issue by decision (#2187).
 _SCHEDULED_WITHOUT_A_REPORT = {"pip-audit.yml"}
 _TAGGED_REV = re.compile(r"^v\d+\.\d+\.\d+$")
 
@@ -672,15 +672,11 @@ class TestARunNobodyWatchesIsReported:
         name, when = _REPORTED[workflow]
         needs = report["needs"]
         assert set([needs] if isinstance(needs, str) else needs) == set(jobs) - {name}
-        for part in (
-            when,
-            "contains(needs.*.result, 'failure')",
-            "contains(needs.*.result, 'cancelled')",
-            "!cancelled()",
-        ):
-            assert part in report["if"], (
-                f"the report of {workflow} does not ask for `{part}`"
-            )
+        went_wrong = "contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')"
+        expected = f"${{{{ !cancelled() && {when} && ({went_wrong}) }}}}"
+        assert " ".join(report["if"].split()) == expected, (
+            f"the report of {workflow} does not run exactly when a job went wrong"
+        )
         assert report["permissions"] == {"issues": "write"}
         assert report["uses"] == f"./.github/workflows/{_REPORT_FAILURE.name}"
 
@@ -712,11 +708,12 @@ class TestARunNobodyWatchesIsReported:
         """The script compares the whole title, so a comment cannot land in a similar issue.
 
         Test scenario:
-            The search matches words: asked for part of the title of an open issue, it returned
-            that issue. Taking its first result would add the comment there.
+            A search for part of the title of an open issue returned that issue, and it missed an
+            issue opened five seconds before. So the script lists the open issues instead.
         """
         report = yaml.safe_load(_REPORT_FAILURE.read_text(encoding="utf-8"))["jobs"][
             "report"
         ]
         script = report["steps"][0]["run"]
         assert "select(.title == env.TITLE)" in script
+        assert "--search" not in script, "a search misses an issue opened seconds ago"
