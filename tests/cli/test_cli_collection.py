@@ -100,6 +100,22 @@ class TestCollectionInfo:
         assert (payload["rows"], payload["columns"]) == (4, 4)
         assert payload["same_grid"] is True, "the fixture stack shares one grid"
 
+    def test_json_reports_no_grid_answer_for_a_store(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """same_grid is null for --source zarr, whose members the check does not reach."""
+        stack = _two_file_stack(tmp_path, **_MIXED["crs"])
+        args = argparse.Namespace(glob=stack, source="files", date_format=None)
+        monkeypatch.setattr(
+            DatasetCollection, "from_zarr", lambda *a, **k: _open_collection(args)
+        )
+        assert (
+            main(["collection", "info", "store.zarr", "--source", "zarr", "--json"])
+            == 0
+        )
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["same_grid"] is None, "a store is not checked file by file"
+
     def test_json_reports_a_mixed_stack(self, tmp_path, capsys):
         """same_grid is false when the rasters do not share a grid, and info still exits 0."""
         stack = _two_file_stack(tmp_path, **_MIXED["crs"])
