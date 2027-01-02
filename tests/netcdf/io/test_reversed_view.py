@@ -408,3 +408,44 @@ def test_a_crop_of_most_of_a_chunked_variable(large_file, declared, mask):
         cropped = variable.crop(mask=area.to_crs(3857), touch=False)
     cells = np.arange(2.0 * 180 * 360).reshape(2, 180, 360)[:, 10:170, 10:350]
     np.testing.assert_array_equal(cropped.read_array(), cells)
+
+
+@pytest.fixture(params=["t, lat, lon", "lat, lon, t"])
+def stored(request, tmp_path) -> Path:
+    """A file of 2 by 20 by 24 cells from the north, with its steps first or last."""
+    store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(
+        str(tmp_path / "stored.nc")
+    )
+    root = store.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    axes = {"lat": 19.5 - 0.5 * np.arange(20), "lon": 30.0 + 0.5 * np.arange(24)}
+    dims = {"t": root.CreateDimension("t", None, None, 2)}
+    for name, labels in axes.items():
+        dims[name] = root.CreateDimension(name, None, None, labels.size)
+        array = root.CreateMDArray(name, [dims[name]], number)
+        array.SetUnit("degrees_north" if name == "lat" else "degrees_east")
+        array.Write(labels)
+    names = request.param.split(", ")
+    values = np.arange(960.0).reshape(2, 20, 24)
+    values = values.transpose(["t, lat, lon".split(", ").index(one) for one in names])
+    array = root.CreateMDArray("v", [dims[one] for one in names], number)
+    array.Write(values.copy())
+    return tmp_path / "stored.nc"
+
+
+@pytest.mark.parametrize("epsg", [4326, 3857])
+def test_what_a_crop_reads_into_memory(stored, epsg):
+    """All of a variable for most of its cells, and only a part of it for a few of them.
+
+    A view of a file that stores its steps last is read up to 50 times slower than the copy.
+    """
+    values = np.arange(960.0).reshape(2, 20, 24)
+    for box, rows, columns, whole in (
+        ((30.1, 11.1, 40.9, 18.9), slice(2, 17), slice(1, 22), True),
+        ((31.6, 14.6, 33.4, 16.4), slice(7, 10), slice(4, 7), False),
+    ):
+        variable = NetCDF.read_file(stored).get_variable("v")
+        area = FeatureCollection.from_bbox(box, epsg=4326).to_crs(epsg)
+        cropped = variable.crop(mask=area, touch=False)
+        np.testing.assert_array_equal(cropped.read_array(), values[:, rows, columns])
+        assert variable._md_view_materialized is whole
