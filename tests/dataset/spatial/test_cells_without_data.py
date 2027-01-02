@@ -241,6 +241,29 @@ class TestACropWithoutANoDataValue:
             values[~masked], np.asarray(source.io.read_array())[~masked]
         )
 
+    def test_the_border_of_such_a_crop_is_cut_off(self):
+        """The trim goes by the mask, where no value says which cells are empty.
+
+        Test scenario:
+            Every block of 16 by 16 cells holds all 256 values, so the crop has none to
+            spare. The warp reads one cell more than the box of the triangle on each
+            side, and those cells lie outside the triangle.
+        """
+        values = np.tile(np.arange(256, dtype="uint8").reshape(16, 16), (4, 4))
+        reference = GeoReference(geo=(0.0, 1.0, 0.0, 64.0, 0.0, -1.0), epsg=4326)
+        source = Dataset.from_array(values, geo_ref=reference, no_data_value=None)
+        mask = gpd.GeoDataFrame(
+            geometry=[Polygon([(10.2, 10.2), (40.2, 10.2), (10.2, 40.2)])], crs=4326
+        )
+        cropped = source.spatial.crop(mask)
+        cells = np.asarray(cropped.io.read_array())
+        masked = np.ma.getmaskarray(np.ma.asarray(cropped.io.read_array(masked=True)))
+        row, column = np.indices((30, 30))
+        assert cropped.no_data_value == (None,)
+        assert cropped.total_bounds.tolist() == [10.0, 10.0, 40.0, 40.0]
+        np.testing.assert_array_equal(masked, column > row)
+        np.testing.assert_array_equal(cells[~masked], values[24:54, 10:40][~masked])
+
     def test_a_crop_that_lacks_one_value_of_such_a_band_uses_it(self):
         """The value has to be free in the cells of the crop only."""
         mask = gpd.GeoDataFrame(
@@ -284,3 +307,119 @@ class TestACropOf64BitNumbers:
             [20, 21, 99, 99],
             [20, 21, 77, 77],
         ]
+
+    @pytest.mark.parametrize("dtype", ["int64", "uint64"])
+    def test_a_declared_value_that_gdal_cannot_take_is_left_alone(self, dtype):
+        """`-dstnodata` reaches GDAL as a C double, which a value beyond 2**53 does not survive.
+
+        Args:
+            dtype: The type of the band, whose greatest value is declared.
+        """
+        greatest = int(np.iinfo(dtype).max)
+        raster = self._raster(dtype, no_data=greatest)
+        assert raster.spatial._empty_cell_fills() is None
+        assert raster.spatial._empty_cell_marks() == (None, False)
+
+
+class TestTheValueOfTheEmptyCells:
+    """Where the value that marks the empty cells is looked for, and what is done without one."""
+
+    @staticmethod
+    def _raster(grid=EUROPE):
+        values = np.full((20, 20), 7, "int16")
+        values[0, 0] = -9999
+        reference = GeoReference(geo=grid, epsg=4326)
+        return Dataset.from_array(values, geo_ref=reference, no_data_value=None)
+
+    def test_a_window_is_a_view_of_its_cells(self):
+        """The cells that overlap the bounds, read through to the raster."""
+        part = self._raster().spatial._part_within((-10.0, 40.0, 0.0, 50.0))
+        assert part.shape == (1, 5, 5)
+        assert part.total_bounds.tolist() == [-10.0, 40.0, 0.0, 50.0]
+        assert self._raster().spatial._empty_cell_fills((-10.0, 40.0, 0.0, 50.0)) == [
+            -9999
+        ]
+
+    @pytest.mark.parametrize(
+        "window, grid",
+        [
+            (None, EUROPE),
+            ((100.0, 0.0, 110.0, 10.0), EUROPE),
+            ((-10.0, 40.0, 0.0, 50.0), (-20.0, 2.0, 0.0, 30.0, 0.0, 2.0)),
+        ],
+        ids=["no window", "a window beside the raster", "a south-up grid"],
+    )
+    def test_the_whole_raster_is_looked_in_otherwise(self, window, grid):
+        """Then the value has to be free in every cell, and -9999 is not."""
+        raster = self._raster(grid)
+        assert raster.spatial._part_within(window) is None
+        assert raster.spatial._empty_cell_fills(window) == [-32768]
+
+    def test_a_raster_that_gdal_cannot_view_is_read_whole(self, monkeypatch):
+        """A view of a warp in memory cannot be opened again from a description."""
+
+        def refuse(*args, **kwargs):
+            raise RuntimeError("hSrcDS is not set")
+
+        raster = self._raster()
+        monkeypatch.setattr(gdal, "Translate", refuse)
+        assert raster.spatial._part_within((-10.0, 40.0, 0.0, 50.0)) is None
+        assert raster.spatial._empty_cell_fills((-10.0, 40.0, 0.0, 50.0)) == [-32768]
+
+    def test_a_band_behind_a_mask_is_read(self):
+        """GDAL leaves the cells that a mask hides out of the range of a band."""
+        raster = self._raster()
+        raster.raster.CreateMaskBand(gdal.GMF_PER_DATASET)
+        hidden = np.full((20, 20), 255, "uint8")
+        hidden[0, 0] = 0
+        raster.raster.GetRasterBand(1).GetMaskBand().WriteArray(hidden)
+        assert raster.spatial._band_range(0) is None
+        assert raster.spatial._empty_cell_fills() == [-32768]
+
+    def test_the_range_of_the_bands_answers_without_a_read(self, monkeypatch):
+        """Two bands whose ranges leave -9999 out are not read."""
+        reference = GeoReference(geo=EUROPE, epsg=4326)
+        values = np.stack(
+            [np.full((20, 20), 7, "int16"), np.full((20, 20), -3, "int16")]
+        )
+        raster = Dataset.from_array(values, geo_ref=reference, no_data_value=None)
+        reads = []
+        monkeypatch.setattr(
+            type(raster.io), "read_array", lambda *args, **kwargs: reads.append(1)
+        )
+        assert raster.spatial._empty_cell_fills() == [-9999, -9999]
+        assert reads == []
+
+    def test_the_error_names_the_bands_without_a_value(self):
+        """A crop with a raster mask cannot fall back on a mask of its own."""
+        with pytest.raises(
+            Exception, match=r"in band 1, 2 of this uint8 raster"
+        ) as refusal:
+            _every_byte(2).spatial._crop_fill_values()
+        assert type(refusal.value).__name__ == "NoDataValueError"
+
+    @pytest.mark.parametrize("own, template", [("int16", "uint8"), ("int32", "int16")])
+    def test_align_onto_a_type_that_cannot_hold_the_value_gets_a_mask(
+        self, own, template
+    ):
+        """The result of `align` has the type of the template.
+
+        Args:
+            own: The type of the raster, which declares no no-data value.
+            template: The type of the grid that it is put on.
+        """
+        values = np.full((20, 20), 7, own)
+        values[0, 0] = -9999
+        reference = GeoReference(geo=EUROPE, epsg=4326)
+        raster = Dataset.from_array(values, geo_ref=reference, no_data_value=None)
+        grid = Dataset.from_array(
+            np.zeros((30, 30), template),
+            geo_ref=GeoReference(geo=LARGER, epsg=4326),
+            no_data_value=None,
+        )
+        aligned = raster.spatial.align(grid)
+        masked = np.ma.getmaskarray(np.ma.asarray(aligned.io.read_array(masked=True)))
+        assert aligned.dtype == [template]
+        assert aligned.no_data_value == (None,)
+        assert int(masked.sum()) == 500
+        assert int((~masked).sum()) == 400

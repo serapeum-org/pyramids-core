@@ -162,3 +162,51 @@ class TestWarpToDataset:
             warp_to_dataset(
                 source, options, error_message="GDAL could not do the thing."
             )
+
+    def test_an_alpha_band_becomes_the_mask_of_the_bands(self):
+        """The result has the bands of the source, and the alpha band marks the empty cells.
+
+        Test scenario:
+            A mask needs no value of the bands, so it serves a band that has none to spare.
+            A raster over Europe lies tilted in its box in EPSG:3035, so the corners are empty.
+        """
+        values = np.arange(1, 201, dtype="uint8").reshape(2, 10, 10)
+        reference = GeoReference(geo=(-20.0, 2.0, 0.0, 70.0, 0.0, -2.0), epsg=4326)
+        source = Dataset.from_array(values, geo_ref=reference, no_data_value=None)
+        options = gdal.WarpOptions(format="VRT", dstSRS="EPSG:3035", dstAlpha=True)
+        result = warp_to_dataset(source, options, alpha_is_mask=True)
+        band = result.raster.GetRasterBand(1)
+        assert result.band_count == source.band_count == 2
+        assert band.GetMaskFlags() == gdal.GMF_PER_DATASET
+        mask = band.GetMaskBand().ReadAsArray()
+        assert set(np.unique(mask)) == {0, 255}, f"mask values: {np.unique(mask)}"
+
+    @pytest.mark.parametrize("pin", [True, False])
+    def test_a_masked_result_reads_after_everything_else_is_dropped(self, pin):
+        """The result is a view of the warp, so it keeps the warp and its source alive.
+
+        Args:
+            pin: What the caller asked for. The warp is kept either way.
+        """
+        values = np.arange(1, 101, dtype="uint8").reshape(10, 10)
+        reference = GeoReference(geo=(-20.0, 2.0, 0.0, 70.0, 0.0, -2.0), epsg=4326)
+        raster = Dataset.from_array(values, geo_ref=reference, no_data_value=None)
+        options = gdal.WarpOptions(format="VRT", dstSRS="EPSG:3035", dstAlpha=True)
+        result = warp_to_dataset(raster, options, alpha_is_mask=True, pin=pin)
+        expected = result.io.read_array().copy()
+        del raster, options
+        gc.collect()
+        np.testing.assert_array_equal(result.io.read_array(), expected)
+        assert isinstance(result._warp_source, tuple)
+
+    def test_a_failed_mask_view_raises_the_caller_s_message(self, source, monkeypatch):
+        """GDAL returning `None` for the view is worded by the caller as well."""
+        options = gdal.WarpOptions(format="VRT", dstSRS="EPSG:3035", dstAlpha=True)
+        monkeypatch.setattr(gdal, "Translate", lambda *args, **kwargs: None)
+        with pytest.raises(RuntimeError, match="could not do the thing"):
+            warp_to_dataset(
+                source,
+                options,
+                error_message="GDAL could not do the thing.",
+                alpha_is_mask=True,
+            )
