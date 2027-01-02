@@ -130,7 +130,7 @@ cells instead. They hold `0`, and a masked read, a copy and a saved file honour 
 band keeps that band, which is `0` in these cells.
 
 A variable of a whole NetCDF store cannot keep a mask, so `nc.to_crs(...)` and `nc.crop(...)` warn in that case.
-Call them on `nc.get_variable(name)` to keep it.
+Call them on `nc.get_variable(name)` to keep it. A file that `DatasetCollection.to_netcdf` writes has no mask either.
 
 ::: pyramids.dataset.engines._Spatial
     options:

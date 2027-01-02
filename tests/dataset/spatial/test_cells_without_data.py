@@ -8,6 +8,8 @@ value that it declares (#2174).
 
 from __future__ import annotations
 
+import warnings
+
 import geopandas as gpd
 import numpy as np
 import pytest
@@ -15,6 +17,7 @@ from osgeo import gdal
 from shapely.geometry import Polygon, box
 
 from pyramids.dataset import Dataset, DatasetCollection, GeoReference
+from pyramids.dataset._mask import give_mask
 from pyramids.netcdf import NetCDF
 
 pytestmark = pytest.mark.core
@@ -331,8 +334,8 @@ class TestTheValueOfTheEmptyCells:
         reference = GeoReference(geo=grid, epsg=4326)
         return Dataset.from_array(values, geo_ref=reference, no_data_value=None)
 
-    def test_a_window_is_a_view_of_its_cells(self):
-        """The cells that overlap the bounds, read through to the raster."""
+    def test_a_window_gives_its_cells(self):
+        """The cells that overlap the bounds."""
         part = self._raster().spatial._part_within((-10.0, 40.0, 0.0, 50.0))
         assert part.shape == (1, 5, 5)
         assert part.total_bounds.tolist() == [-10.0, 40.0, 0.0, 50.0]
@@ -355,16 +358,30 @@ class TestTheValueOfTheEmptyCells:
         assert raster.spatial._part_within(window) is None
         assert raster.spatial._empty_cell_fills(window) == [-32768]
 
-    def test_a_raster_that_gdal_cannot_view_is_read_whole(self, monkeypatch):
-        """A view of a warp in memory cannot be opened again from a description."""
+    @pytest.mark.parametrize("touch", [True, False])
+    def test_a_crop_after_a_reprojection_in_memory(self, touch):
+        """GDAL cannot open a warp of a raster in memory again, so a view of it fails to read."""
+        warped = _every_byte().spatial.to_crs(3035)
+        area = gpd.GeoDataFrame(geometry=[box(*warped.total_bounds)], crs=3035)
+        cropped = warped.spatial.crop(area, touch=touch)
+        assert cropped.shape == warped.shape
+        assert _counts(cropped)[1] == _counts(warped)[1] > 0
 
-        def refuse(*args, **kwargs):
-            raise RuntimeError("hSrcDS is not set")
-
-        raster = self._raster()
-        monkeypatch.setattr(gdal, "Translate", refuse)
-        assert raster.spatial._part_within((-10.0, 40.0, 0.0, 50.0)) is None
-        assert raster.spatial._empty_cell_fills((-10.0, 40.0, 0.0, 50.0)) == [-32768]
+    def test_a_declared_value_that_gdal_cannot_take_survives_an_align(self):
+        """A reprojection cannot declare it, and GDAL finds no range for what comes out."""
+        greatest = int(np.iinfo("int64").max)
+        values = np.full((20, 20), 7, "int64")
+        values[5:8, 5:8] = greatest
+        reference = GeoReference(geo=EUROPE, epsg=4326)
+        raster = Dataset.from_array(values, geo_ref=reference, no_data_value=greatest)
+        metres = GeoReference(geo=(2e6, 2e5, 0.0, 8e6, 0.0, -2e5), epsg=3035)
+        grid = Dataset.from_array(
+            np.zeros((40, 40), "int64"), geo_ref=metres, no_data_value=None
+        )
+        aligned = raster.spatial.align(grid)
+        assert int(aligned.no_data_value[0]) == greatest
+        assert _counts(aligned)[0] == 0
+        assert raster.spatial.to_crs(3035).spatial.to_crs(4326).band_count == 1
 
     def test_a_band_behind_a_mask_is_read(self):
         """GDAL leaves the cells that a mask hides out of the range of a band."""
@@ -458,6 +475,27 @@ class TestARasterMaskInAnotherCrs:
 class TestAnImageWithAnAlphaBand:
     """The alpha band marks the cells without data already, so GDAL carries it over."""
 
+    HALF = gpd.GeoDataFrame(
+        geometry=[Polygon([(-20, 6), (45, 6), (-20, 71)])], crs=4326
+    )
+    CALLS = {
+        "to_crs": lambda spatial: spatial.to_crs(3035),
+        "to_crs, aligned": lambda spatial: spatial.to_crs(
+            3035, maintain_alignment=True
+        ),
+        "align": lambda spatial: spatial.align(
+            Dataset.from_array(
+                np.zeros((40, 40), "uint8"),
+                geo_ref=GeoReference(geo=LARGER, epsg=4326),
+                no_data_value=None,
+            )
+        ),
+        "crop": lambda spatial: spatial.crop(TestAnImageWithAnAlphaBand.HALF),
+        "crop, whole cells": lambda spatial: spatial.crop(
+            TestAnImageWithAnAlphaBand.HALF, touch=False
+        ),
+    }
+
     @staticmethod
     def _image(low=0, high=255):
         """Three colour bands and an alpha band that hides the 64 cells of a corner."""
@@ -473,21 +511,31 @@ class TestAnImageWithAnAlphaBand:
     @pytest.mark.parametrize(
         "limits", [(0, 255), (10, 200)], ids=["all values", "some"]
     )
-    @pytest.mark.parametrize("call", ["to_crs", "crop"])
+    @pytest.mark.parametrize("call", CALLS)
     def test_the_alpha_band_stays_and_marks_the_empty_cells(self, call, limits):
-        """An image that uses every value lost it, and came back with three bands."""
-        image = self._image(*limits)
-        if call == "to_crs":
-            result = image.spatial.to_crs(3035)
-        else:
-            triangle = Polygon([(-20, 6), (45, 6), (-20, 71)])
-            mask = gpd.GeoDataFrame(geometry=[triangle], crs=4326)
-            result = image.spatial.crop(mask, touch=False)
+        """It was lost where the result is built anew, or for an image that uses every value."""
+        result = self.CALLS[call](self._image(*limits).spatial)
         last = result.raster.GetRasterBand(4)
+        alpha, first = last.ReadAsArray(), result.raster.GetRasterBand(1)
         assert result.band_count == 4
-        assert result.no_data_value == (None,) * 4
+        np.testing.assert_array_equal(first.GetMaskBand().ReadAsArray(), alpha)
+        assert all(value is None or value != value for value in result.no_data_value)
         assert last.GetColorInterpretation() == gdal.GCI_AlphaBand
-        assert set(np.unique(last.ReadAsArray())) == {0, 255}
+        assert set(np.unique(alpha)) == {0, 255}
+
+    def test_a_band_keeps_its_value_beside_one_that_uses_every_value(self):
+        """The bands share one mask, so it cannot replace a value that one of them declares."""
+        full = _every_byte().io.read_array()
+        holes = np.clip(full, 1, 255)
+        holes[:10, :10] = 0
+        reference = GeoReference(geo=EUROPE, epsg=4326)
+        raster = Dataset.from_array(
+            np.stack([holes, full]), geo_ref=reference, no_data_value=[0, None]
+        )
+        warped = raster.spatial.to_crs(3035)
+        cells = np.asarray(warped.io.read_array())
+        assert warped.no_data_value[0] == 0
+        assert _same(int((cells[0] == 0).sum()), _counts(warped)[1])
 
 
 class TestACollectionWhoseStepsDiffer:
@@ -571,6 +619,27 @@ class TestBandFilesOnOneGrid:
         flags = [stack.raster.GetRasterBand(band).GetMaskFlags() for band in (1, 2)]
         assert flags == [gdal.GMF_NODATA] * 2
 
+    def test_four_byte_files_in_a_geotiff(self, tmp_path):
+        """GDAL takes the fourth of four byte bands for an alpha band, which it is not."""
+        small, large = self._files(tmp_path, "uint8")[::-1]
+        target = str(tmp_path / "stack.tif")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", UserWarning)
+            Dataset.from_band_files(
+                [large, small, small, small], align=True, path=target
+            ).close()
+        stack = Dataset.read_file(target)
+        masked = np.ma.getmaskarray(np.ma.asarray(stack.io.read_array(masked=True)))
+        assert list(stack.no_data_value) == [255] * 4
+        assert [int(band.sum()) for band in masked] == [0, 500, 500, 500]
+
+    def test_the_caller_asks_for_no_value(self, tmp_path):
+        """`None` is an answer, and not the same as leaving the argument out."""
+        files = self._files(tmp_path, "int16")
+        stack = Dataset.from_band_files(files, align=True, no_data_value=None)
+        assert stack.no_data_value == (None, None)
+        assert int((np.asarray(stack.io.read_array())[1] == 0).sum()) == 500
+
     def test_one_file_declares_a_value(self, tmp_path):
         """The stack takes that value, for the cells beside the other file as well."""
         files = self._files(tmp_path, "int16", no_data=(-1, None))
@@ -597,6 +666,62 @@ class TestTheMaskLasts:
         assert result.raster.GetRasterBand(1).GetMaskFlags() == gdal.GMF_PER_DATASET
         assert abs(int(after.sum()) - int(before.sum())) <= before.sum() * 0.1
         assert after.any()
+
+    @pytest.mark.parametrize("values", ["every", "some"])
+    @pytest.mark.parametrize("touch", [True, False])
+    def test_a_polygon_crop_keeps_it(self, touch, values):
+        """GDAL forgets the mask of a raster where the edge of a polygon crosses it.
+
+        Args:
+            touch: Passed to `crop`.
+            values: Whether the crop has a value to spare for the cells, or needs a mask.
+        """
+        warped = _every_byte().spatial.to_crs(3035).copy()
+        if values == "some":
+            cells = np.clip(warped.raster.GetRasterBand(1).ReadAsArray(), 0, 100)
+            warped.raster.GetRasterBand(1).WriteArray(cells)
+        west, south, east, north = (float(edge) for edge in warped.total_bounds)
+        half = gpd.GeoDataFrame(
+            geometry=[Polygon([(west, south), (west, north), (east, north)])], crs=3035
+        )
+        ones = Dataset.from_array(
+            np.ones(warped.shape[1:], "uint8"),
+            geo_ref=GeoReference(geo=warped.geotransform, epsg=3035),
+            no_data_value=0,
+        )
+        within = np.asarray(ones.spatial.crop(half, touch=False).io.read_array()) == 1
+        hidden = np.ma.getmaskarray(np.ma.asarray(warped.io.read_array(masked=True)))
+        cropped = warped.spatial.crop(half, touch=touch)
+        left_out = np.ma.getmaskarray(np.ma.asarray(cropped.io.read_array(masked=True)))
+        assert (within & hidden).any()
+        assert int((~left_out).sum()) == int((within & ~hidden).sum())
+
+    def test_a_crop_with_a_raster_mask_keeps_it(self):
+        """The cells that the mask of the raster hides get the value of the cells cut out."""
+        raster = _sevens("uint8")
+        raster.raster.GetRasterBand(1).WriteArray(
+            np.where(np.arange(20)[:, None] < 5, 0, raster.io.read_array())
+        )
+        give_mask(raster.raster, np.broadcast_to(np.arange(20)[:, None] >= 5, (20, 20)))
+        marks = np.ones((20, 20), "uint8")
+        marks[10, 3:] = 0
+        reference = GeoReference(geo=EUROPE, epsg=4326)
+        mask = Dataset.from_array(marks, geo_ref=reference, no_data_value=0)
+        cropped = raster.spatial.crop(mask)
+        assert _counts(cropped) == (0, 17, 15 * 20 - 17)
+
+    def test_a_raster_mask_on_the_grid_of_the_raster_cuts_by_it(self):
+        """A mask that has to be put on that grid first did already."""
+        mask = _every_byte().spatial.to_crs(3035).copy()
+        raster = Dataset.from_array(
+            np.full(mask.shape[1:], 9, "uint8"),
+            geo_ref=GeoReference(geo=mask.geotransform, epsg=3035),
+            no_data_value=None,
+        )
+        cropped = raster.spatial.crop(mask)
+        assert int((np.asarray(cropped.io.read_array()) == 9).sum()) == (
+            mask.rows * mask.columns - _counts(mask)[1]
+        )
 
     @pytest.mark.parametrize("path", [None, "store.nc"])
     def test_a_netcdf_store_says_that_it_cannot_keep_it(self, path, tmp_path):
