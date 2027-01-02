@@ -289,8 +289,9 @@ def _date_text(name: str, date_format: str) -> str:
         found = re.search(rf"(?<!\d){pattern}(?!\d)", name)
     if found is None:
         raise ValueError(
-            f"date format {date_format!r} matched no date in {name!r}; pass date_regex to "
-            "say where the date is"
+            f"date format {date_format!r} matched no date in {name!r}; a date inside a longer "
+            "number, or with the name of a month, needs the date_regex of "
+            "DatasetCollection.from_files"
         )
     return found.group()
 
@@ -3705,11 +3706,11 @@ class DatasetCollection(CFHistoryMixin):
             `source`'s georeferencing.
         """
         src = self._base if source is None else source
+        if no_data_value is INHERIT_NO_DATA:
+            no_data_value = src.no_data_value[0]
         # epsg is None only for a no-EPSG CRS reported as such (a NetCDFBase geostationary
         # grid); from_array raises CRSError on None, so fall back to the WKT.
         # No-op for a plain Dataset (reports 4326) (#706).
-        if no_data_value is INHERIT_NO_DATA:
-            no_data_value = src.no_data_value[0]
         return Dataset.from_array(
             arr,
             no_data_value=no_data_value,
@@ -4177,15 +4178,15 @@ class DatasetCollection(CFHistoryMixin):
         Args:
             store: Target store (path, fsspec URL, or zarr.Store).
             compute: `True` (default) writes immediately; `False`
-                returns a :class:`dask.delayed.Delayed`. For an ``append_dim``
+                returns a :class:`dask.delayed.Delayed`. For an `append_dim`
                 write the deferred task streams the region write on the
                 synchronous scheduler internally, so the returned `Delayed` is
                 safe to compute under any scheduler (threaded / distributed)
                 without a nested-compute deadlock.
-            mode: Zarr open mode. ``"w"`` (default) writes a fresh cube;
-                ``"a"`` is only valid together with ``append_dim`` or ``region``
-                (incremental writes — see those args). ``mode="a"`` on its own
-                raises ``ValueError``.
+            mode: Zarr open mode. `"w"` (default) writes a fresh cube;
+                `"a"` is only valid together with `append_dim` or `region`
+                (incremental writes — see those args). `mode="a"` on its own
+                raises `ValueError`.
             storage_options: Optional dict forwarded to
                 :func:`fsspec.get_mapper` for cloud stores.
             compressor: Zarr codec(s) for the `data` array. `"auto"` (default)
@@ -4197,10 +4198,15 @@ class DatasetCollection(CFHistoryMixin):
             on `compute=False`.
 
         Note:
-            Unlike :meth:`to_netcdf`, this writer does not emit a ``time``
-            coordinate — only ``time_length`` as an attribute. A collection's
+            Unlike :meth:`to_netcdf`, this writer does not emit a `time`
+            coordinate — only `time_length` as an attribute. A collection's
             :attr:`time` (calendar) axis is therefore not carried into the Zarr
             store; use :meth:`to_netcdf` when the calendar axis must round-trip.
+
+            A stack of packed files is written in physical units, but with the no-data
+            number of the packed values. The gaps of such a store do not match the number
+            it declares, so the reductions of :meth:`from_zarr` count them as data. Reduce
+            the files instead.
 
         Raises:
             OptionalPackageDoesNotExist: When the pyramids-lazy backend is not
@@ -4800,9 +4806,10 @@ class DatasetCollection(CFHistoryMixin):
             date_regex: Where the date sits in each file name. Only used with
                 `date_format`. `None` (default) takes the first text that has the
                 form of `date_format` and is not a part of a longer number, so
-                `"%Y%m%d%H%M%S"` reads `rain_20221105120000.tif`. Pass a pattern for a
-                date that is a part of a longer number, and for a format with names
-                such as `"%d%b%Y"`.
+                `"%Y%m%d%H%M%S"` reads `rain_20221105120000.tif`. Two forms are also
+                read from a longer number: ten digits, such as `"%Y%m%d%H"`, and
+                `"%Y-%m-%d"` with any separator. Pass a pattern for another date in a
+                longer number, and for a format with names such as `"%d%b%Y"`.
             order_regex: Numeric-order mode (mutually exclusive with `date_format`).
                 When given, an **integer** is parsed from each file *name* with this
                 regex, the timesteps are sorted ascending by it, and those integers

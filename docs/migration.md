@@ -207,7 +207,9 @@ cell with 1 mm of rain on one day and a gap on the next had a sum of -9998. It i
 - A stack of whole numbers that declares a number gives `float64`, because whole numbers have no NaN. It keeps its type
   when it declares none.
 
-Code that replaced the number with NaN first can drop that step. `DatasetCollection.data` still holds the number.
+Code that replaced the number with NaN first can drop that step. `DatasetCollection.data` still holds the number. One
+kind of stack still counts its gaps: a Zarr store that `to_zarr` wrote from packed files, because it declares the number
+of the packed values. Reduce the files instead.
 
 **`from_files` finds the date by `date_format`.** It looked for four, two and two digits in every name, so
 `%Y%m%d%H%M%S` read `rain_20221105120000.tif` as 10 January 2022. Read such stacks again. Names like `rain_20221105.tif`

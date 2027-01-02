@@ -377,7 +377,7 @@ class TestFromFilesDateOrdering:
         """A part of a longer number, and the name of a month, need `date_regex`."""
         path = tmp_path / f"{name}.tif"
         _make_mem_dataset().io.to_file(str(path))
-        with pytest.raises(ValueError, match="matched no date.*pass date_regex"):
+        with pytest.raises(ValueError, match="matched no date.*needs the date_regex"):
             DatasetCollection.from_files([path], date_format=date_format)
 
     def test_start_end_without_date_format_raises(self, tmp_path: Path):
