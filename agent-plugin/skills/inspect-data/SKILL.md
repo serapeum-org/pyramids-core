@@ -24,7 +24,7 @@ pyramids nc info data.nc --json
 - **A raster** gives `epsg`, `rows`, `columns`, `cell_size`, `dtype`, `no_data_value`, and `bounds` as west, south,
   east, north in the CRS of the file.
 - **A vector** gives `features`, `geometry_types`, `epsg`, `columns` and `bounds`.
-- **A NetCDF file** gives `variables`, `dimensions`, the time range, and `bounds` around all variables together. `bounds`
+- **A NetCDF file** gives `variables`, `dimensions`, the time range, and `bounds` around all variables together, which
   is `null` if none of them can be placed on the map. `pyramids nc info data.nc --full` prints every variable with its
   dimensions. To see the extent, the grid or the values of one variable, write it to a raster first and inspect that:
 
