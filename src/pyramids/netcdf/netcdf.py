@@ -7489,6 +7489,49 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             ]
         return names
 
+    def _gridded_bounds(self) -> list[float] | None:
+        """The box around every gridded variable of the store.
+
+        `total_bounds` cannot answer this for a store: a store has no raster of its own, and
+        its `rows` and `columns` are a placeholder of 512 x 512 cells.
+
+        Only the variables in `variable_names` count. The 2-D latitudes of a curvilinear grid
+        are gridded too, but nothing places them, so their own box is in cell numbers.
+
+        One variable is opened for each grid, because opening takes longer the more steps a
+        variable has. Variables are on the same grid when they share their dimensions and
+        their `coordinates` attribute, which names the 2-D coordinates of a curvilinear grid.
+
+        A variable with a dimension of length 0 is left out. It has no cells, and GDAL does
+        not return from `AsClassicDataset` for one.
+
+        Returns:
+            list[float] | None: `[minx, miny, maxx, maxy]`, in the units of the axes. `None`
+                when no gridded variable has a cell.
+        """
+        group = self._working_group()
+        gridded = self._spatial_variable_names(group)
+        grids: dict[tuple[Any, ...], str] = {}
+        for name in self.variable_names:
+            array = open_mdarray(group, name) if name in gridded else None
+            if array is not None and array.GetTotalElementsCount():
+                placed_by = _read_md_array_attributes(array).get("coordinates")
+                dims = (dim.GetFullName() for dim in array.GetDimensions())
+                grids.setdefault((placed_by, *dims), name)
+        bounds: list[float] | None = None
+        if grids:
+            edges = np.array(
+                [
+                    self._require_raster_variable(name).total_bounds
+                    for name in grids.values()
+                ]
+            )
+            bounds = [
+                *edges[:, :2].min(axis=0).tolist(),
+                *edges[:, 2:].max(axis=0).tolist(),
+            ]
+        return bounds
+
     def _variable_dim_names(self, rg: Any, var_name: str) -> list[str]:
         """Return a variable's dimension names, or ``[]`` if it can't be opened.
 

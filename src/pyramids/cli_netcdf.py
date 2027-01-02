@@ -42,18 +42,20 @@ from pyramids.netcdf import NetCDFBase
 
 
 def _cmd_nc_info(args: argparse.Namespace) -> int:
-    """Handle ``pyramids nc info`` — print variables, dimensions, CRS, bounds, time.
+    """Handle `pyramids nc info` — print variables, dimensions, CRS, bounds, time.
 
-    The default is a compact summary (optionally ``--json``). ``--full`` instead prints
-    :meth:`NetCDFBase.info`'s complete ncdump-style report — every dimension, variable with
-    its axes, and global/variable attribute — as text. ``--full`` and ``--json`` are
+    The default is a compact summary (optionally `--json`). `--full` instead prints the
+    complete ncdump-style report of `NetCDFBase.info` — every dimension, variable with
+    its axes, and global/variable attribute — as text. `--full` and `--json` are
     mutually exclusive (the full report is text-only), so the parser rejects both.
 
+    The bounds are the box around the gridded variables, and `None` for a file without one.
+
     Args:
-        args: Parsed args with ``file``, ``json``, and ``full``.
+        args: Parsed args with `file`, `json`, and `full`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     nc = NetCDFBase.read_file(args.file)
     if args.full:
@@ -62,13 +64,13 @@ def _cmd_nc_info(args: argparse.Namespace) -> int:
         print(report.getvalue(), end="")
     else:
         time_var = nc.get_time_variable()
-        minx, miny, maxx, maxy = (float(value) for value in nc.total_bounds)
+        bounds = nc._gridded_bounds()
         payload = {
             "path": args.file,
             "variables": list(nc.variable_names),
             "dimensions": dict(nc.dimension_sizes),
             "epsg": nc.epsg,
-            "bounds": [json_safe(value) for value in (minx, miny, maxx, maxy)],
+            "bounds": None if bounds is None else [json_safe(edge) for edge in bounds],
             "time_steps": 0 if not time_var else len(time_var),
             "time_start": None if not time_var else time_var[0],
             "time_end": None if not time_var else time_var[-1],

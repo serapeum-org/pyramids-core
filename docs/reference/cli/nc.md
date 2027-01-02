@@ -209,6 +209,9 @@ pyramids nc groups [-h] [--json] file
 
 summarize a NetCDF file
 
+`bounds` is the box around the gridded variables, as `[minx, miny, maxx, maxy]` in the units of their axes. A file
+without a gridded variable has none: `None`, or `null` with `--json`.
+
 ```text
 pyramids nc info [-h] [--json | --full] file
 ```
