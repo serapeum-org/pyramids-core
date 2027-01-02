@@ -96,7 +96,10 @@ class TestContainerCropTwoBandDims:
         assert temperature._band_dim_sizes == (1, 6)
 
     def test_single_variable_crop_is_unchanged(self):
-        """A lone 2-band-dim variable still crops to the flattened (17, 15, 15)."""
+        """A lone 2-band-dim variable still crops to flattened levels.
+
+        The box goes as far to the north as to the south, and so do the 16 rows.
+        """
         nc = NetCDFBase.read_file(str(TWO_BAND_DIM_FILE))
         cropped = nc.get_variable("ua").crop(bbox=_BBOX)
-        assert cropped.io.read_array().shape == (17, 15, 15)
+        assert cropped.io.read_array().shape == (17, 16, 15)

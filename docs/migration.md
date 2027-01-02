@@ -1543,6 +1543,25 @@ nc.crop(bbox=(1.6, 1.6, 4.4, 4.4), epsg=4326).get_variable("t").shape
 
 Pass `touch=False` for the cells of before. A crop to a polygon is unchanged, and so is one of a curvilinear grid.
 
+**The rows of a Gaussian grid are where the file has them.** The steps between the latitudes of such a grid are not
+quite equal. Every row was placed with the first step, so the error added up from row to row
+([#2172](https://github.com/serapeum-org/pyramids-core/issues/2172)). With 128 rows of about 1.4 degrees:
+
+```python
+nc.geotransform[5]                      # the height of a cell
+-1.38903                                # before, the first step
+-1.40044                                # after, the mean one, as GDAL has it
+nc.crop(bbox=(-1, -90, 360, 90), epsg=4326).get_dimension_values("y")[-1]
+-87.479                                 # before
+-88.928                                 # after, as in the file
+```
+
+So a crop far from the first row gives other rows than before, which are the ones in the box. An operation that keeps
+all rows, such as `isel`, `reduce` or this crop, writes the latitudes of the file. A crop of some rows writes them as
+the mean step gives them, which is 0.017 degrees off at most in this file. Grids with equal steps are as before.
+An axis with very different steps gets their mean as well, so that its extent ends where the axis does.
+`write_cog` with a `DataArray` and a GeoZarr store without a `GeoTransform` use the mean step too.
+
 **What lies along the latitude keeps its place.** Many files store their rows from the south, and a result has them from
 the north. A series on that axis, such as `lat_bnds` or a zone for each row, was copied as it was. So after `isel`,
 `reduce`, `cumsum` and the others the value of the south was at the label of the north. `variables.add` did the same

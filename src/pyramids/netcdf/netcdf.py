@@ -47,6 +47,7 @@ from pyramids.base._dtypes import (
 )
 from pyramids.base._engine_path import resolve_operation
 from pyramids.base._file_manager import discard_path_handles
+from pyramids.base._grid import cell_step
 from pyramids.base._packing import (
     _is_identity_packing,
     apply_unpack,
@@ -104,9 +105,12 @@ from pyramids.netcdf._axis import (
     band_axis_attributes,
     coordinate_attributes,
     detect_axis_indices,
+    evenly_spaced,
+    labels_of_kept_cells,
     map_axes,
     names_a_map_axis,
     restore_coordinate_attributes,
+    same_cells,
 )
 from pyramids.netcdf._lazy import mask_no_data
 from pyramids.netcdf._mdim import (
@@ -3684,7 +3688,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # both axes would stretch the latitude axis. Y is reported north-up: the top edge is the
             # northernmost latitude plus half a cell, and pixel height is negative.
             if len(lat) >= 2:
-                y_cell = abs(float(lat[1] - lat[0]))
+                y_cell = abs(cell_step(lat))
                 y_top = max(float(lat[0]), float(lat[-1])) + y_cell / 2
             else:
                 y_cell = self.cell_size
@@ -3695,7 +3699,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # `self.cell_size` tracks GDAL's index-space geotransform (pixel width 1.0) for a
             # multidim-opened container, which silently mis-georeferenced the X axis (#1014).
             if len(lon) >= 2:
-                x_cell = abs(float(lon[1] - lon[0]))
+                x_cell = abs(cell_step(lon))
                 x_west = min(float(lon[0]), float(lon[-1])) - x_cell / 2
             else:
                 # A single longitude gives no spacing to measure, so fall back to
@@ -7823,6 +7827,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         x_coord = np.asarray(template.x)
         if y_coord.ndim != 1 or x_coord.ndim != 1:
             return None  # curvilinear (2-D) coords aren't slab-streamable here
+        y_coord, x_coord = spatial_var_objs[spatial_vars[0]]._labels_of_kept_cells(
+            y_coord, x_coord
+        )
 
         # Every variable is written against the template's shared y/x grid. A container whose
         # variables transform onto *different* grids (mixed native cell size / extent, or a
@@ -8406,9 +8413,14 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         scaled by the source factor (#1858). It goes through `_on_the_values`.
         """
         result = None
+        labels: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         for var_name in spatial_vars:
             var = self._require_raster_variable(var_name)
             var_result = resolve_operation(var, operation)(**op_kwargs)
+            grid = GeoTransform(*var_result.geotransform)
+            labels[var_name] = var._labels_of_kept_cells(
+                grid.y_axis(var_result.rows), grid.x_axis(var_result.columns)
+            )
             # to_crs returns a VRT — materialize before the source goes
             # out of scope. read_array also squeezes singleton-band 3-D
             # variables to 2-D, so re-expand when the variable carried a
@@ -8524,6 +8536,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 # before as well: GDAL ignores a second write to an attribute in memory.
                 NetCDFBase._carry_variable_attrs(result, var_name, var)
 
+        for var_name, (rows, columns) in labels.items():
+            cast("NetCDFBase", result)._label_grid(var_name, rows, columns)
         self._carry_aux_variables(cast("NetCDFBase", result), aux_vars, operation)
         self._carry_aux_dimension_coordinates(
             cast("NetCDFBase", result), aux_vars, operation
@@ -9579,6 +9593,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                     source._parent_nc._working_group(), spatial_names
                 )
                 add_coordinate_attributes(result._working_group(), kept)
+                grid = GeoTransform(*geo)
+                labels = source._labels_of_kept_cells(
+                    grid.y_axis(source.rows), grid.x_axis(source.columns)
+                )
+                result._label_grid(var_name, *labels)
             # Here, where every rebuild along a dimension starts, so an operation that records
             # nothing keeps the steps before it. One that records takes them afresh.
             result._inherit_cf_history(self)
@@ -9607,6 +9626,45 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # units would live only in memory and die at `to_file` (#1179).
             result.variables.set(var_name, ds, copy=False, dim_attrs=dim_attrs)
         return result
+
+    def _labels_of_kept_cells(
+        self, rows: np.ndarray, columns: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """The labels that the store of this variable has for the rows and columns of a result.
+
+        Args:
+            rows: The coordinates of the rows, as the geotransform of the result gives them.
+            columns: Those of its columns.
+
+        Returns:
+            tuple[np.ndarray, np.ndarray]: Those of the rows and of the columns. An axis whose
+            cells are not ones of this variable is as it was given.
+        """
+        names, _ = NetCDFBase._carried_axis_metadata(self)
+        group = None if self._parent_nc is None else self._parent_nc._working_group()
+        array = open_mdarray(group, self._source_var_name or "") if group else None
+        if names is not None and array is not None:
+            axes = {one.GetName(): one for one in array.GetDimensions()}
+            rows, columns = (
+                labels_of_kept_cells(axes[name], placed) if name in axes else placed
+                for name, placed in zip(names, (rows, columns))
+            )
+        return rows, columns
+
+    def _label_grid(self, name: str, rows: np.ndarray, columns: np.ndarray) -> None:
+        """Write labels on the rows and the columns of a variable of this store in memory.
+
+        Args:
+            name: The variable. Its last two dimensions are its rows and its columns.
+            rows: The labels of the rows.
+            columns: Those of the columns.
+        """
+        array = cast("gdal.MDArray", open_mdarray(self._working_group(), name))
+        for axis, labels in zip(array.GetDimensions()[-2:], (rows, columns)):
+            written = axis.GetIndexingVariable()
+            if not np.array_equal(written.ReadAsArray(), labels):
+                written.Write(labels)
+        self._invalidate_caches()
 
     def _describe_variables(self, said: Mapping[str, tuple[Any, dict]]) -> None:
         """Write the attributes of the variables that an operation has made in this store.
@@ -13285,8 +13343,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # coordinates -- untrue when the flip came from the geotransform-sign fallback (an
             # unreadable, constant or non-finite coordinate), leaving the affine describing a
             # mirror of the array it georeferences.
-            x_cell = abs(float(lon[1] - lon[0]))
-            y_cell = abs(float(lat[1] - lat[0]))
+            x_cell = abs(cell_step(lon))
+            y_cell = abs(cell_step(lat))
             west_centre = float(lon[-1] if cube._md_x_flipped else lon[0])
             north_centre = float(lat[-1] if cube._md_y_flipped else lat[0])
             real_gt = (
@@ -16167,7 +16225,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     ) -> bool:
         """Whether a spatial dimension carries the coordinates about to be written.
 
-        Two differences from `_dimension_holds`, which answers the same question for a band
+        Three differences from `_dimension_holds`, which answers the same question for a band
         axis and is deliberately left alone:
 
         - **A tolerance, not equality.** `set_variable` does not read the store's
@@ -16180,6 +16238,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
           with the coordinate's magnitude — a latitude near 50 is off by ~5e-6, far more
           than a step-scaled `atol` alone allows — so the relative `rtol` tracks the
           value while the `atol` floor covers an axis whose coordinates sit near zero.
+        - **The place that one step gives counts too.** A raster has nothing else to say where its
+          rows are, and those of a Gaussian grid are not equally far apart (#2172).
         - **Coordinates are required.** `_dimension_holds` falls back to the size when a
           dimension has no indexing variable, which is right for a band axis that never had
           coordinates. Here it would let any coordinate-less horizontal axis of the same
@@ -16202,15 +16262,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         same = stored is not None and len(stored) == len(wanted)
         if same:
             held = np.asarray(stored, dtype="float64").ravel()
-            # Scaled to the axis' own step, so the slack is a fraction of a cell rather
-            # than an absolute distance that would mean one thing in degrees and another
-            # in metres.
-            step = float(np.abs(np.diff(held)).max()) if len(held) > 1 else 1.0
-            same = bool(
-                np.allclose(
-                    held, wanted, rtol=1e-6, atol=abs(step) * 1e-6, equal_nan=True
-                )
-            )
+            # The slack is a fraction of a cell rather than an absolute distance that would
+            # mean one thing in degrees and another in metres.
+            same = same_cells(held, wanted) or same_cells(evenly_spaced(held), wanted)
         return same
 
     @staticmethod
@@ -16657,8 +16711,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         if y_vals.size > 1 and y_vals[0] < y_vals[-1]:
             arr = arr[:, ::-1, :]
             y_vals = y_vals[::-1]
-        d_x = abs(x_coords[1] - x_coords[0]) if x_coords.size > 1 else 1.0
-        d_y = abs(y_coords[1] - y_coords[0]) if y_coords.size > 1 else d_x
+        d_x = abs(cell_step(x_coords)) if x_coords.size > 1 else 1.0
+        d_y = abs(cell_step(y_coords)) if y_coords.size > 1 else d_x
         geo = (
             float(x_vals[0] - d_x / 2.0),
             float(d_x),

@@ -13,10 +13,12 @@ from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 
+import numpy as np
 from osgeo import gdal
 
 from pyramids.base._axes import X_AXIS_NAMES_ORDERED, Y_AXIS_NAMES_ORDERED
-from pyramids.netcdf._mdim import open_mdarray
+from pyramids.base._grid import cell_step
+from pyramids.netcdf._mdim import _coordinate_values, open_mdarray
 from pyramids.netcdf.cf import detect_axis, write_attributes_to_md_array
 from pyramids.netcdf.utils import read_cf_attributes
 
@@ -24,6 +26,61 @@ _ROLE_OF_TYPE = {gdal.DIM_TYPE_HORIZONTAL_X: "X", gdal.DIM_TYPE_HORIZONTAL_Y: "Y
 
 # What GDAL's netCDF driver writes on an axis of the map, as it writes the CRS of a variable.
 _DRIVER_ATTRIBUTES = ("standard_name", "long_name", "units")
+
+
+def labels_of_kept_cells(axis: gdal.Dimension, placed: np.ndarray) -> np.ndarray:
+    """The labels that an axis has for the cells of a result, when the result has all of them.
+
+    A result places its cells with one step. The rows of a Gaussian grid are not equally far apart,
+    so the labels of the file say better where they are (#2172). A part of the rows is left as it
+    is placed: the step of their own labels is a little different, and the part would no longer be
+    on the grid of a raster that is cut to the same cells.
+
+    Args:
+        axis: The rows or the columns of the source.
+        placed: The centres of the rows or the columns of the result.
+
+    Returns:
+        np.ndarray: The labels of `axis`, in the order of `placed`, or `placed` itself when it says
+        the same or is another grid.
+    """
+    values, inverted = _coordinate_values(axis.GetIndexingVariable())
+    result = placed
+    if values is not None and not inverted and values.shape == placed.shape:
+        labels = values.astype("float64")
+        if (labels[0] > labels[-1]) != (placed[0] > placed[-1]):
+            labels = labels[::-1]
+        if same_cells(evenly_spaced(labels), placed) and not same_cells(labels, placed):
+            result = labels.copy()
+    return result
+
+
+def evenly_spaced(labels: np.ndarray) -> np.ndarray:
+    """Where one step puts the cells of an axis, which is what a geotransform says of them.
+
+    Args:
+        labels: The coordinate of each cell.
+
+    Returns:
+        np.ndarray: As many coordinates, which start at the same one.
+    """
+    step = cell_step(labels) if labels.size > 1 else 0.0
+    return np.asarray(labels[0] + np.arange(labels.size) * step)
+
+
+def same_cells(one: np.ndarray, other: np.ndarray) -> bool:
+    """Whether two lists of coordinates are those of the same cells, but for rounding.
+
+    Args:
+        one: The coordinates of some cells.
+        other: As many others.
+
+    Returns:
+        bool: `True` when none differs by more than a millionth of its value and of a cell. The
+        first part is for float32, whose rounding grows with the value.
+    """
+    cell = float(np.abs(np.diff(one)).max()) if one.size > 1 else 1.0
+    return bool(np.allclose(one, other, rtol=1e-6, atol=cell * 1e-6, equal_nan=True))
 
 
 def axis_role_of_dimension(dim: Any) -> str | None:
