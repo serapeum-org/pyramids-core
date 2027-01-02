@@ -7489,50 +7489,67 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             ]
         return names
 
-    def _gridded_bounds(self) -> list[float] | None:
-        """The box around every gridded variable of the store.
+    def _map_bounds(self) -> list[float] | None:
+        """The box around every variable of the store that its coordinates place on the map.
 
         `total_bounds` cannot answer this for a store: a store has no raster of its own, and
         its `rows` and `columns` are a placeholder of 512 x 512 cells.
 
-        Only the variables in `variable_names` count. The 2-D latitudes of a curvilinear grid
-        are gridded too, but they have no `coordinates` attribute, and unless their name is a
-        well-known one, their own box is in cell numbers.
-
-        One variable is opened for each grid, because opening takes longer the more steps a
-        variable has. Variables are on the same grid when they share their dimensions and
-        their `coordinates` attribute, which names the 2-D coordinates of a curvilinear grid.
-
-        A variable with a dimension of length 0 is left out. It has no cells, and GDAL does
-        not return from `AsClassicDataset` for one.
+        The box of a variable that nothing places is in cell numbers, as in a WRF file, so it
+        does not count. Nor does a wave spectrum: its frequencies and directions are
+        coordinates, but not places. So a variable whose axes are not recognised as a grid
+        counts only when it has 2-D coordinates, as in a ROMS file.
 
         Returns:
-            list[float] | None: `[minx, miny, maxx, maxy]`, in the units of the axes. `None`
-                when no gridded variable has a cell.
+            list[float] | None: `[minx, miny, maxx, maxy]`, in the units of the CRS. `None`
+                when no variable with values is on the map.
         """
-        group = self._working_group()
-        gridded = self._spatial_variable_names(group)
-        grids: dict[tuple[Any, ...], str] = {}
-        for name in self.variable_names:
-            array = open_mdarray(group, name) if name in gridded else None
-            if array is not None and array.GetTotalElementsCount():
-                # A list of names in some files, which cannot be part of a key.
-                placed_by = str(_read_md_array_attributes(array).get("coordinates"))
-                dims = (dim.GetFullName() for dim in array.GetDimensions())
-                grids.setdefault((placed_by, *dims), name)
+        gridded = self._spatial_variable_names()
+        boxes = []
+        for name in self._one_variable_of_each_grid(gridded):
+            variable = self._require_raster_variable(name)
+            if name in gridded:
+                placed = _has_georeference(variable)
+            else:
+                placed = self._curvilinear_bbox_geotransform(variable) is not None
+            if placed:
+                boxes.append(variable.total_bounds)
         bounds: list[float] | None = None
-        if grids:
-            edges = np.array(
-                [
-                    self._require_raster_variable(name).total_bounds
-                    for name in grids.values()
-                ]
-            )
+        if boxes:
+            edges = np.array(boxes)
             bounds = [
                 *edges[:, :2].min(axis=0).tolist(),
                 *edges[:, 2:].max(axis=0).tolist(),
             ]
         return bounds
+
+    def _one_variable_of_each_grid(self, gridded: list[str]) -> list[str]:
+        """One data variable for each grid in the store, as opening a long one is slow.
+
+        Variables are on the same grid when they share their dimensions and their
+        `coordinates` attribute, which names the 2-D coordinates of a curvilinear grid.
+
+        A variable with a dimension of length 0 is left out. It has no cells, and GDAL does
+        not return from `AsClassicDataset` for one.
+
+        Args:
+            gridded: The variables whose axes are recognised as a grid.
+
+        Returns:
+            list[str]: Their names. Those with axes that only may be a grid are among them.
+        """
+        group = self._working_group()
+        grids: dict[tuple[str, ...], str] = {}
+        for name in self.variable_names:
+            if name not in gridded and not self._looks_like_a_grid(group, name):
+                continue
+            array = open_mdarray(group, name)
+            if array is not None and array.GetTotalElementsCount():
+                # A list of names in some files, which cannot be part of a key.
+                placed_by = str(_read_md_array_attributes(array).get("coordinates"))
+                dims = (dim.GetFullName() for dim in array.GetDimensions())
+                grids.setdefault((placed_by, *dims), name)
+        return list(grids.values())
 
     def _variable_dim_names(self, rg: Any, var_name: str) -> list[str]:
         """Return a variable's dimension names, or ``[]`` if it can't be opened.

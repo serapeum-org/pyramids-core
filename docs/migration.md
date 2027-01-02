@@ -1581,7 +1581,7 @@ first raster. Bring the files to one grid first with `pyramids collection align`
 
 **`nc info` prints the bounds of the variables**
 ([#2192](https://github.com/serapeum-org/pyramids-core/issues/2192)). It used to print the box of a placeholder of
-512 x 512 cells, whatever the size of the grid. A file without a gridded variable now has `bounds: None`, which is
+512 x 512 cells, whatever the size of the grid. A file without a variable on the map now has `bounds: None`, which is
 `null` with `--json`, so check for it before you read the four numbers.
 
 ### 0.47.0

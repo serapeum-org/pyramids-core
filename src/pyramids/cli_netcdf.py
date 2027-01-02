@@ -49,7 +49,7 @@ def _cmd_nc_info(args: argparse.Namespace) -> int:
     its axes, and global/variable attribute — as text. `--full` and `--json` are
     mutually exclusive (the full report is text-only), so the parser rejects both.
 
-    The bounds are the box around the gridded variables, and `None` for a file without one.
+    The bounds are the box around the variables that are on the map, and `None` without one.
 
     Args:
         args: Parsed args with `file`, `json`, and `full`.
@@ -64,7 +64,7 @@ def _cmd_nc_info(args: argparse.Namespace) -> int:
         print(report.getvalue(), end="")
     else:
         time_var = nc.get_time_variable()
-        bounds = nc._gridded_bounds()
+        bounds = nc._map_bounds()
         payload = {
             "path": args.file,
             "variables": list(nc.variable_names),

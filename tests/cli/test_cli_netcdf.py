@@ -34,8 +34,9 @@ def _write_store(path: Path, arrays: dict[str, tuple[dict[str, int], float]]) ->
     Args:
         path: Where to write it.
         arrays: For each array, its dimensions with their lengths, and the western edge of
-            its grid. The northern edge is 2. Only `lat` and `lon` get a coordinate. An
-            array named `group/name` is written into that group.
+            its grid. The northern edge is 2. `lat`, `lon`, `frequency` and `direction` get a
+            coordinate, and no other dimension. An array named `group/name` is written into
+            that group.
     """
     store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
     double = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
@@ -48,6 +49,8 @@ def _write_store(path: Path, arrays: dict[str, tuple[dict[str, int], float]]) ->
         axes = {
             "lat": (1.5, -1.0, "degrees_north"),
             "lon": (west + 0.5, 1.0, "degrees_east"),
+            "frequency": (0.1, 0.1, "Hz"),
+            "direction": (15.0, 30.0, "degree"),
         }
         for dim, size in sizes.items():
             if f"{group}/{dim}" in made:
@@ -266,6 +269,22 @@ class TestNcInfo:
         monkeypatch.setattr(NetCDFBase, "get_variable", note_the_name)
         assert self._bounds(capsys, _NC) == [0.0, -90.0, 360.0, 90.0]
         assert len(opened) == 1
+
+    def test_bounds_of_a_curvilinear_file_with_other_dimension_names(self, capsys):
+        """The 2-D coordinates of a ROMS file place variables on `eta_rho` and `xi_rho`."""
+        bounds = self._bounds(capsys, _DATA / "cf__8v__1d3-2d3-3d1-4d1__curv-stag.nc")
+        assert bounds == pytest.approx([-94.3074, 27.4383, -87.7326, 30.8688], abs=1e-4)
+
+    def test_no_bounds_for_a_box_in_cell_numbers(self, capsys):
+        """Nothing places the 73 x 60 cells of this WRF file on the map."""
+        path = _DATA / "none__17v__1d1-2d5-3d6-4d5__stag-str.nc"
+        assert self._bounds(capsys, path) is None
+
+    def test_no_bounds_for_axes_that_are_not_on_the_map(self, tmp_path, capsys):
+        """A wave spectrum has coordinates on both axes, and neither is a place."""
+        sizes = {"frequency": 5, "direction": 12}
+        path = _write_store(tmp_path / "waves.nc", {"efth": (sizes, 0.0)})
+        assert self._bounds(capsys, path) is None
 
     def test_no_bounds_without_a_gridded_variable(self, capsys):
         """A file of profiles has no box: `null` in JSON, `None` in the text."""
