@@ -40,39 +40,45 @@ pyramids raster advanced same-grid FIRST FILE
 - **All files need the same grid and CRS, and nothing warns if they differ.** `collection info` shows the grid of the
   first file only. Run `same-grid` for the first file and every other one. If it prints `false`, use the
   `crop-and-reproject` skill first.
-- **Take the dates from the names.** Look at one name, and choose by how the date is written:
-  - **Year, month and day with one character between them,** such as `2022-06-29` or `2022.06.29`: add
-    `--date-format FORMAT`, in the codes of Python's `strptime`, without the rest of the name.
-  - **Anything else,** such as `20220629`, `2022-06` or `20221105120000`: do not use `--date-format`, even if it gives
-    dates. It reads the last one as 10 January. Give `pyramids collection resample` one date for each file in
-    `--times`, such as `2022-06-29,2022-06-30`, in the order of the names.
+- **Take the dates from the names** with `--date-format FORMAT`, in the codes of Python's `strptime`, for the date
+  alone:
+
+| Name | `FORMAT` |
+|---|---|
+| `rain_2022-06-29.tif` | `%Y-%m-%d` |
+| `rain_20220629.tif` | `%Y%m%d` |
+| `rain_2022-06.tif` | `%Y-%m` |
+| `rain_20221105120000.tif` | `%Y%m%d%H%M%S` |
+
+- **If a name has two dates, the first one is taken.**
+- **An error says that it matched no date** when the date is a part of a longer number, or has the name of a month.
+  Then, and when the second date is the right one, leave `--date-format` out. Give `pyramids collection resample` one
+  date for each file in `--times`, such as `2022-06-29,2022-06-30`, in the order of the names.
 - Compare the first and the last date with the names of those files.
 - **Count the files of each period.** A month with missing days is summarised from the days that are there, and nothing
   warns.
 
-## 3. Turn the gaps into NaN
+## 3. Look for gaps that the files do not name
 
-**Both commands below count a number that stands for "no data", such as -9999, as a value, and nothing warns.** A cell
-with 1 mm on one day and no data on the next gets a sum of -9998. Only NaN is skipped. So look at one file first:
+**Both commands below leave out NaN and the `no_data_value` of each file.** Any other number that stands for "no data"
+is counted as a value, and nothing warns: 1 mm on one day and -9999 on the next give a sum of -9998. So look at one file
+first:
 
 ```bash
 pyramids raster info FILE --json
 pyramids raster stats FILE --exact --json
 ```
 
-- **Find the number.** It is `no_data_value`. But if `min` or `max` is not believable, such as -9999, it is that one,
-  even if the file does not name it.
-- **No such number:** the files need no copy.
-- **Otherwise** write a copy of every file to a new folder, and summarise the copies. `VALUE` is the number, with all
-  its digits. If a file has two such numbers, do it again for the second one:
+- **`min` and `max` are believable:** the files need no copy.
+- **One of them is not,** such as -9999: it is a gap that the file does not name. Write a copy of every file to a new
+  folder, and summarise the copies. `VALUE` is that number, with all its digits. `NEW` is the `no_data_value` of the
+  file, or `VALUE` again if it has none:
 
 ```bash
-pyramids raster change-no-data INPUT COPY --old-value=VALUE --new-value nan
+pyramids raster change-no-data INPUT COPY --old-value=VALUE --new-value=NEW
 ```
 
-- **Always give `--old-value`, with the `=`.** Without it, the cells keep their old number.
-- **`dtype` is a whole number, such as `int16`:** it cannot hold NaN. First write the files as decimal numbers to a
-  folder of their own, with `pyramids raster advanced translate INPUT OUTPUT --output-type float32`.
+- **Always give both with the `=`.** Without `--old-value`, the cells keep their old number.
 - **Check a copy** with `pyramids raster count-domain-cells COPY --json`: `count` is now the number of cells with a real
   value. `pyramids raster stats` cannot check it, because it can give the numbers of the input.
 
@@ -88,9 +94,9 @@ pyramids collection reduce "FOLDER/*.tif" OUTPUT --reduce HOW
 - **`--freq` is a pandas offset.** `1MS` is a month and `1YS` is a year, both from their first day. `7D` is seven days
   from the first date, which is not a calendar week. `M` alone is refused.
 - **`reduce` writes one raster** for the whole stack, and needs no dates.
-- **For a `sum`, add `--no-skipna` to `resample`.** Then a cell with a gap in the period stays empty. Without it, the
-  gap counts as 0, so the total is too low, and a cell that never has data gets 0. `reduce` has no such option. For a
-  sum of the whole stack, use `resample` with a period that covers it, such as `--freq 100YS`.
+- **For a `sum`, add `--no-skipna` to `resample`.** Then a cell with a gap in the period stays empty. Without it, only
+  the days with a value are added, so the total is too low. A cell that never has data is empty either way. `reduce` has
+  no such option. For a sum of the whole stack, use `resample` with a period that covers it, such as `--freq 100YS`.
 - An output folder that is not empty stops the command.
 
 ## 5. Check and report
@@ -101,5 +107,5 @@ Use the `inspect-data` skill on the results. Then tell the user:
 - how you summarised, and the unit. A sum of mm per day is in mm;
 - **every period that is not complete,** with its number of time steps. Do not present it as a full month or year;
 - how many cells have no value, and why. The smallest value shows a mistake: a rainfall total is never below 0;
-- where the copies of step 3 are, and that they can be deleted;
+- where the copies of step 3 are, if you made any, and that they can be deleted;
 - the command, so that they can run it again.

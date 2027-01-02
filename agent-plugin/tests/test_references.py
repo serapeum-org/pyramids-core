@@ -420,28 +420,29 @@ def test_every_secret_is_documented():
     assert used == set(re.findall(r"(?m)^\| `(\w+)` \|", section)) != set()
 
 
-def test_gaps_become_nan_before_a_stack_is_summarised(tmp_path):
-    """The commands for a stack count a no-data number as a value, so the skill's own command has to remove it."""
+def test_a_gap_without_a_name_gets_one_before_a_stack_is_summarised(tmp_path):
+    """The commands for a stack leave out the no-data number that a file names, so the skill's command names it."""
     skill = (_SKILLS / "summarise-time" / "SKILL.md").read_text(encoding="utf-8")
     commands = [c for c in _commands(skill) if "change-no-data" in c]
     assert len(commands) == 1
     # Python before 3.14 refuses `--old-value -3.4e+38`, so the page writes the `=`.
-    assert "--old-value=VALUE" in commands[0]
+    assert "--old-value=VALUE --new-value=NEW" in commands[0]
     assert skill.index(" change-no-data ") < skill.index("\n## 4. Summarise\n")
     source, copy = tmp_path / "day.tif", tmp_path / "copy.tif"
     Dataset.from_array(
-        np.array([[-9999.0, 1.0], [2.0, 3.0]], dtype="float32"),
-        no_data_value=-9999.0,
+        np.array([[-9999, 1], [2, 3]], dtype="int16"),
+        no_data_value=None,
         geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=32618),
     ).io.to_file(source)
     values = {"INPUT": str(source), "COPY": str(copy)}
     words = [
-        values.get(word, word.replace("VALUE", "-9999.0"))
+        values.get(word, word.replace("VALUE", "-9999").replace("NEW", "-9999"))
         for word in shlex.split(commands[0])[1:]
     ]
     assert main(words) == 0
-    cells = Dataset.read_file(copy).io.read_array()
-    assert np.isnan(cells).tolist() == [[True, False], [False, False]]
+    named = Dataset.read_file(copy)
+    assert named.no_data_value[0] == -9999
+    assert named.io.read_array().tolist() == [[-9999, 1], [2, 3]]
 
 
 def test_the_workflow_starts_for_every_file_that_the_tests_read():
@@ -528,9 +529,9 @@ def test_the_sample_files_are_what_the_cases_expect(tmp_path, capsys):
             "## 2.",
             ["same-grid FIRST FILE", "first file only", "`false`"],
         ),
-        ("summarise-time", "## 2.", ["`2022-06-29`", "`20221105120000`", "`--times`"]),
-        ("summarise-time", "## 3.", ["raster stats FILE --exact", "does not name it"]),
-        ("summarise-time", "## 3.", ["folder of their own", "count-domain-cells COPY"]),
+        ("summarise-time", "## 2.", ["`%Y%m%d%H%M%S`", "two dates", "`--times`"]),
+        ("summarise-time", "## 3.", ["raster stats FILE --exact", "does not name"]),
+        ("summarise-time", "## 3.", ["`NEW`", "count-domain-cells COPY"]),
         ("summarise-time", "## 4.", ["For a `sum`, add `--no-skipna`"]),
         ("summarise-time", "## 5.", ["copies", "can be deleted"]),
         ("inspect-data", "## 2.", ["saved statistics", "`.aux.xml`"]),
