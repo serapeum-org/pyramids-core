@@ -237,13 +237,18 @@ class TestCollectionOneGrid:
             (["resample"], ["--freq", "MS"]),
             (["analytics", "mann-kendall"], []),
             (["analytics", "cumsum"], []),
+            (["analytics", "cumsum"], []),
             (["export", "netcdf"], []),
             (["export", "zarr"], []),
         ],
         ids=lambda value: "-".join(value) or "no-options",
     )
     def test_every_combining_verb_refuses(self, tmp_path, capsys, verb, options):
-        """resample, the analytics and the cube exports refuse a mixed stack too."""
+        """resample, both analytics writers and the cube exports refuse a mixed stack too.
+
+        `mann-kendall` writes one raster and `cumsum` a whole stack, which are the two
+        places the analytics group opens its input.
+        """
         stack = _two_file_stack(tmp_path, **_MIXED["crs"])
         argv = ["collection", *verb, stack, str(tmp_path / "out"), *options]
         assert main(argv) == 1, f"{verb} must refuse a mixed stack"
