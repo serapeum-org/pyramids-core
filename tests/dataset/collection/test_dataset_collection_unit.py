@@ -338,6 +338,48 @@ class TestFromFilesDateOrdering:
         )
         assert cube.time == [dt.datetime(1979, 1, 1), dt.datetime(1979, 2, 1)]
 
+    @pytest.mark.parametrize(
+        ("name", "date_format", "expected"),
+        [
+            ("rain_20221105120000", "%Y%m%d%H%M%S", dt.datetime(2022, 11, 5, 12)),
+            ("rain_202211051200", "%Y%m%d%H%M", dt.datetime(2022, 11, 5, 12)),
+            ("rain_2022110512", "%Y%m%d%H", dt.datetime(2022, 11, 5, 12)),
+            ("rain_20221105120000", "%Y%m%d%H", dt.datetime(2022, 11, 5, 12)),
+            ("rain_20221105", "%Y%m%d", dt.datetime(2022, 11, 5)),
+            ("12345678901_20221105", "%Y%m%d", dt.datetime(2022, 11, 5)),
+            ("rain_2022309", "%Y%j", dt.datetime(2022, 11, 5)),
+            ("rain_2022-11", "%Y-%m", dt.datetime(2022, 11, 1)),
+            ("Qtot_1979-01-01", "%Y-%m-%d", dt.datetime(1979, 1, 1)),
+            ("r_2022-11-05T12-30", "%Y-%m-%dT%H-%M", dt.datetime(2022, 11, 5, 12, 30)),
+            ("r_20221105.5", "%Y%m%d.%f", dt.datetime(2022, 11, 5, 0, 0, 0, 500000)),
+        ],
+    )
+    def test_the_date_is_found_by_its_format(
+        self, tmp_path: Path, name, date_format, expected
+    ):
+        """Without `date_regex`, the text that has the form of `date_format` is the date (#2195)."""
+        path = tmp_path / f"{name}.tif"
+        _make_mem_dataset().io.to_file(str(path))
+        cube = DatasetCollection.from_files([path], date_format=date_format)
+        assert cube.time == [expected], f"{name} with {date_format} gave {cube.time}"
+
+    @pytest.mark.parametrize(
+        ("name", "date_format"),
+        [
+            # A Landsat scene: the first seven digits are the year 8190 and the day 31.
+            ("LC81900312022309LGN00", "%Y%j"),
+            ("rain_05Nov2022", "%d%b%Y"),
+        ],
+    )
+    def test_a_date_that_cannot_be_told_is_refused(
+        self, tmp_path: Path, name, date_format
+    ):
+        """A part of a longer number, and the name of a month, need `date_regex`."""
+        path = tmp_path / f"{name}.tif"
+        _make_mem_dataset().io.to_file(str(path))
+        with pytest.raises(ValueError, match="matched no date.*pass date_regex"):
+            DatasetCollection.from_files([path], date_format=date_format)
+
     def test_start_end_without_date_format_raises(self, tmp_path: Path):
         """start/end without date_format raises ValueError."""
         self._write_days(tmp_path, (1,))

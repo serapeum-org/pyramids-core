@@ -104,6 +104,17 @@ class TestCollectionInfo:
         assert "rasters: 3" in out
         assert "epsg: 4326" in out
 
+    def test_date_format_with_a_time_of_day(self, tmp_path, capsys):
+        """The date is read from a name that has no separators (#2195)."""
+        path = tmp_path / "rain_20221105120000.tif"
+        Dataset.from_array(
+            np.ones((2, 2), dtype="float32"),
+            geo_ref=GeoReference(top_left_corner=(0, 2), cell_size=1.0, epsg=4326),
+        ).io.to_file(path)
+        options = ["--date-format", "%Y%m%d%H%M%S"]
+        assert main(["collection", "info", str(path), *options]) == 0
+        assert "time: ['2022-11-05 12:00:00']" in capsys.readouterr().out
+
     def test_empty_glob_errors(self, tmp_path, capsys):
         """A glob matching nothing exits 1 with a clear message."""
         rc = main(["collection", "info", str(tmp_path / "none*.tif")])

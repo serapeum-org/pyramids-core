@@ -219,6 +219,77 @@ _SIDECAR_SUFFIXES = (
 )
 
 
+#: The digits that each code of a date format stands for, as a pattern.
+_DATE_DIGITS = {
+    "%Y": r"\d{4}",
+    "%y": r"\d{2}",
+    "%m": r"\d{2}",
+    "%d": r"\d{2}",
+    "%j": r"\d{3}",
+    "%H": r"\d{2}",
+    "%M": r"\d{2}",
+    "%S": r"\d{2}",
+    "%f": r"\d{1,6}",
+}
+
+
+def _date_pattern(date_format: str) -> str | None:
+    """Return the pattern of the text that a date format describes.
+
+    Args:
+        date_format: A :func:`~datetime.datetime.strptime` format.
+
+    Returns:
+        str | None: The pattern, or `None` when the format has a code that is not a fixed number of
+        digits, such as the name of a month (`%b`).
+
+    Examples:
+        - Every code becomes its digits, and the text between them stays:
+            ```python
+            >>> from pyramids.dataset.collection import _date_pattern
+            >>> print(_date_pattern("%Y-%m"))
+            \\d{4}\\-\\d{2}
+            >>> print(_date_pattern("%d%b%Y"))
+            None
+
+            ```
+    """
+    parts = re.findall(r"%.|[^%]+", date_format)
+    if any(part[0] == "%" and part not in _DATE_DIGITS for part in parts):
+        return None
+    return "".join(_DATE_DIGITS.get(part, re.escape(part)) for part in parts)
+
+
+def _date_text(name: str, date_format: str) -> str:
+    """Return the text in a file name that a date format describes.
+
+    The digits of a longer number are left out, because they can look like a date: the first seven
+    of the Landsat scene `LC81900312022309LGN00` are the year 8190 and the day 31.
+
+    Args:
+        name: The file name.
+        date_format: A :func:`~datetime.datetime.strptime` format.
+
+    Returns:
+        str: The first text that has the form of `date_format`.
+
+    Raises:
+        ValueError: The name holds no such text.
+    """
+    pattern = _date_pattern(date_format)
+    # This used to be the pattern for every format. Where it finds the whole date, as `2022110512`
+    # for `%Y%m%d%H`, the answer stays the same, also inside a longer number.
+    found = re.search(r"\d{4}.\d{2}.\d{2}", name)
+    if pattern is not None and not (found and re.fullmatch(pattern, found.group())):
+        found = re.search(rf"(?<!\d){pattern}(?!\d)", name)
+    if found is None:
+        raise ValueError(
+            f"date format {date_format!r} matched no date in {name!r}; pass date_regex to "
+            "say where the date is"
+        )
+    return found.group()
+
+
 class _GroupedCollection:
     """Lightweight view over a :class:`DatasetCollection` grouped by label.
 
@@ -4482,7 +4553,7 @@ class DatasetCollection(CFHistoryMixin):
         *,
         glob: str = _DEFAULT_GLOB,
         date_format: str | None = None,
-        date_regex: str = r"\d{4}.\d{2}.\d{2}",
+        date_regex: str | None = None,
         order_regex: str | None = None,
         start: datetime | int | None = None,
         end: datetime | int | None = None,
@@ -4525,9 +4596,12 @@ class DatasetCollection(CFHistoryMixin):
                 the file names, e.g. `"%Y.%m.%d"`. When given, the timesteps are
                 sorted by that date and it becomes the time axis. `None` (default)
                 keeps the files in their given order with no time axis.
-            date_regex: Where the date sits in each file name. Default
-                `r"\d{4}.\d{2}.\d{2}"` matches `1979.01.02` / `1979-01-02` /
-                `1979_01_02` (`.` is any separator). Only used with `date_format`.
+            date_regex: Where the date sits in each file name. Only used with
+                `date_format`. `None` (default) takes the first text that has the
+                form of `date_format` and is not a part of a longer number, so
+                `"%Y%m%d%H%M%S"` reads `rain_20221105120000.tif`. Pass a pattern for a
+                date that is a part of a longer number, and for a format with names
+                such as `"%d%b%Y"`.
             order_regex: Numeric-order mode (mutually exclusive with `date_format`).
                 When given, an **integer** is parsed from each file *name* with this
                 regex, the timesteps are sorted ascending by it, and those integers
@@ -4559,7 +4633,8 @@ class DatasetCollection(CFHistoryMixin):
                 file, or `start` / `end` exclude every file.
             ValueError: `files` is an empty list; `date_format` and `order_regex`
                 are both given; `start` / `end` given with neither; or the
-                `date_regex` / `order_regex` matches no key in a file name.
+                `date_format` / `date_regex` / `order_regex` matches no key in a
+                file name.
             AlignmentError: `validate=True` and a file's header does not match.
 
         Examples:
@@ -4577,6 +4652,23 @@ class DatasetCollection(CFHistoryMixin):
               >>> cube = DatasetCollection.from_files(  # doctest: +SKIP
               ...     "rasters", date_format="%Y.%m.%d"
               ... )
+
+              ```
+            - Read names that have a date and a time without separators:
+
+              ```python
+              >>> import os, tempfile
+              >>> import numpy as np
+              >>> from pyramids.dataset import Dataset, DatasetCollection, GeoReference
+              >>> path = os.path.join(tempfile.mkdtemp(), "rain_20221105120000.tif")
+              >>> Dataset.from_array(
+              ...     np.ones((2, 2)),
+              ...     geo_ref=GeoReference(top_left_corner=(0, 2), cell_size=1.0, epsg=4326),
+              ...     path=path,
+              ... ).close()
+              >>> cube = DatasetCollection.from_files([path], date_format="%Y%m%d%H%M%S")
+              >>> print(cube.time[0])
+              2022-11-05 12:00:00
 
               ```
             - Override the sidecar-scan default — force GDAL's per-open rescan back
@@ -4727,12 +4819,16 @@ class DatasetCollection(CFHistoryMixin):
         return resolved, scan_safe
 
     @staticmethod
-    def _parse_date(name: str, regex: str, fmt: str) -> datetime:
-        """Return the date in ``name`` — the ``regex`` match parsed with ``fmt``."""
-        match = re.search(regex, name)
-        if match is None:
-            raise ValueError(f"date pattern {regex!r} matched no date in {name!r}")
-        return datetime.strptime(match.group(), fmt)
+    def _parse_date(name: str, regex: str | None, fmt: str) -> datetime:
+        """Return the date in `name`: the `regex` match, or the text of the form of `fmt`."""
+        if regex is None:
+            text = _date_text(name, fmt)
+        else:
+            match = re.search(regex, name)
+            if match is None:
+                raise ValueError(f"date pattern {regex!r} matched no date in {name!r}")
+            text = match.group()
+        return datetime.strptime(text, fmt)
 
     @staticmethod
     def _parse_number(name: str, regex: str) -> int:
