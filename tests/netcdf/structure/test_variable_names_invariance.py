@@ -525,9 +525,9 @@ class TestCarryableAuxNames:
             declaring metres.
 
             So the bounds array is still carried -- dropping it loses real data
-            -- and its spatial axis is not. `lat_bnds` sits on a bare `lat`
-            dimension, which netCDF allows, and the result's own `x`/`y`
-            describe the grid it actually has.
+            -- and its spatial axis is not, under that name. `lat_bnds` lies on
+            `lat_170`, which has the labels of the source, and the result's own
+            `x`/`y` describe the grid it actually has.
         """
         dataset = NetCDFBase.read_file(str(DATA / "cf__7v__1d3-2d3-3d1__y-asc.nc"))
 

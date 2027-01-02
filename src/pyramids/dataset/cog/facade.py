@@ -31,6 +31,7 @@ from osgeo import gdal
 
 from pyramids.base._axes import AXIS_NAME_FAMILIES
 from pyramids.base._errors import CRSError, ReadOnlyError
+from pyramids.base._grid import cell_step
 from pyramids.base._resampling import (
     resolve_cog_predictor,
 )
@@ -309,8 +310,8 @@ def _dataarray_to_dataset(
             "so the spatial axes come last, or build a Dataset explicitly and "
             "pass that instead."
         )
-    cell_x = float(x[1] - x[0])
-    cell_y = float(y[1] - y[0])
+    cell_x = cell_step(x)
+    cell_y = cell_step(y)
     transform = (
         float(x[0]) - cell_x / 2.0,
         cell_x,

@@ -110,6 +110,14 @@ class TestDataArrayToDataset:
         ds = _dataarray_to_dataset(fake, None, None)
         assert ds.epsg == 4326, f"CRS from rio accessor not honored, got {ds.epsg}"
 
+    def test_rows_that_are_not_equally_far_apart_end_where_they_end(self):
+        """The first step put the last of these rows at 17 degrees (#2172)."""
+        fake = _FakeDataArray(
+            np.zeros((4, 2), dtype="float32"), x=[0.0, 10.0], y=[50.0, 39.0, 29.0, 20.0]
+        )
+        ds = _dataarray_to_dataset(fake, 4326, None)
+        assert ds.geotransform == (-5.0, 10.0, 0.0, 55.0, 0.0, -10.0)
+
     @pytest.mark.interop
     def test_missing_coords_raises(self):
         """A DataArray lacking spatial coords raises ValueError.

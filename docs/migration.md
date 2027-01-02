@@ -1572,10 +1572,49 @@ nc.crop(bbox=(1.6, 1.6, 4.4, 4.4), epsg=4326).get_variable("t").shape
 
 Pass `touch=False` for the cells of before. A crop to a polygon is unchanged, and so is one of a curvilinear grid.
 
+**The rows of a Gaussian grid are where the file has them.** The steps between the latitudes of such a grid are not
+quite equal. Every row was placed with the first step, so the error added up from row to row
+([#2172](https://github.com/serapeum-org/pyramids-core/issues/2172)). With 128 rows of about 1.4 degrees:
+
+```python
+nc.geotransform[5]                      # the height of a cell
+-1.38903                                # before, the first step
+-1.40044                                # after, the mean one, as GDAL has it
+nc.crop(bbox=(-1, -90, 360, 90), epsg=4326).get_dimension_values("y")[-1]
+-87.479                                 # before
+-88.928                                 # after, as in the file
+```
+
+So a crop far from the first row gives other rows than before, which are the ones in the box. An operation on a store
+that keeps all rows, such as `isel`, `reduce` or this crop, writes the latitudes of the file. A crop of some rows, and a
+file written from a single variable, have them as the mean step gives them. That is 0.017 degrees off at most in this
+file. Grids with equal steps are as before.
+An axis with very different steps gets their mean as well, so that its extent ends where the axis does.
+`write_cog` with a `DataArray` and a GeoZarr store without a `GeoTransform` use the mean step too.
+
 **What lies along the latitude keeps its place.** Many files store their rows from the south, and a result has them from
 the north. A series on that axis, such as `lat_bnds` or a zone for each row, was copied as it was. So after `isel`,
 `reduce`, `cumsum` and the others the value of the south was at the label of the north. `variables.add` did the same
 with a variable between a file and a result of it. The cells are turned with the axis now.
+
+After `crop`, `resample`, `to_crs` and `align` such a series still describes the rows of the source, for these make a
+grid of their own. It lay on a dimension `lat` without labels, and was read upside down when the file stores its rows
+from the north ([#2170](https://github.com/serapeum-org/pyramids-core/issues/2170)). It has an axis with the latitudes
+of the source now, which is called after the name and the length of that one:
+
+```python
+made = nc.crop(bbox=(-5, 16, 25, 34), epsg=4326)     # of a file with 4 latitudes
+made.dimension_names
+['lat', 'nv', 'x', 'y']                              # before
+['lat_4', 'nv', 'x', 'y']                            # after
+made.get_variable("lat_bnds").read_array()[:, 0]     # as in the source
+made.get_dimension_values("lat_4")                   # the rows that it describes
+```
+
+So look for `lat_bnds` of a result on `lat_4`, and not on `lat`. The same goes for `lon`, and for `y` and `x`.
+
+If the latitudes name `lat_bnds` as their bounds, the result knows it as such again, as the source does. It is then no
+longer in `variable_names`, nor in `variables`. Use `made.get_variable("lat_bnds")`, which works in both versions.
 
 **The result of an operation along a dimension says what its variables are.** `isel`, `reduce`, `cumsum`, `concat` and
 the others dropped the `units`, the `long_name` and the other attributes of every variable of a store, and all but the
@@ -1600,6 +1639,13 @@ store.rolling("valid_time", 2).get_variable("expver")  # as before
 `nc.crs = wkt` changed the store object only, so a variable, a copy and a saved file kept the CRS from before, or none
 ([#2155](https://github.com/serapeum-org/pyramids-core/issues/2155)). They all have it now, and `set_crs(crs="")` takes
 it away from all of them. A store whose axes are in degrees still reads as EPSG:4326 after that, by its axes.
+
+**A CRS that is set on one variable is kept too.** `t.spatial.set_crs(epsg=32636)` changed the number on the Python
+object only. A copy, `t + 1`, `astype`, a GeoTIFF and others came without a CRS, or with the one of the file, and
+`t.epsg = 32636` did nothing ([#2176](https://github.com/serapeum-org/pyramids-core/issues/2176)). All have it now, and
+`t.crs` gives the WKT. `t.spatial.set_crs(crs="")` takes the CRS away, also from a variable whose axes are in degrees.
+The store and its other variables stay as they are. The cells are not read for it, but for a variable that uses a
+dimension twice.
 
 **Two axes of one name are only joined when they have the same labels.** With `depth = [1, 2]` in the group `a` and
 `depth = [8, 9]` in `b`, a result had both series on `[1, 2]`, for only dates were compared
@@ -2387,15 +2433,13 @@ arrays        […, 'lat', 'lat_bnds', 'lon',       arrays        […, 'lat_bnd
 ```
 
 A spatial axis describes the grid it was written for, and every operation that reaches here has changed that
-grid, so the result derives its own `x` / `y` and no source axis is carried. Bounds arrays **are** still
-carried, verbatim and on a bare dimension — netCDF allows a dimension with no coordinate variable — so a
-`lat_bnds` in the output still holds the source's rows and no longer has a `lat` beside it to be read against.
-That is deliberate: stale metadata next to an array is the lesser of the two costs, against a file that is
-silently georeferenced wrong.
+grid, so the result derives its own `x` / `y` and no source axis is carried as `lat` / `lon`. Bounds arrays
+**are** still carried, and describe the source's rows. They lie on an axis of their own, such as `lat_170`, which
+has the labels of the source (see above).
 
 If you read a written file's `lat` / `lon` arrays, read `x` / `y` instead, or take the coordinates from the
 container's `geotransform`. If you consumed the carried `lat_bnds` / `lon_bnds`, note that they describe the
-*source* grid and always did — they are unchanged, only the axis that used to sit beside them is gone. And if
+*source* grid and always did — they are unchanged, only the axis that they lie on has another name. And if
 you compared a reprojected container's `geotransform` against a stored value, re-derive it: on a raster whose
 data dtype could not hold the new coordinates, the old number was not merely imprecise but degenerate.
 

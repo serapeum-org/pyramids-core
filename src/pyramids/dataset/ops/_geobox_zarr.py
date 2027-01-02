@@ -29,6 +29,7 @@ from typing import Any
 import numpy as np
 
 from pyramids.base._axes import AXIS_NAMES
+from pyramids.base._grid import cell_step
 from pyramids.base._optional_deps import import_zarr, lazy_backend_hint
 from pyramids.dataset.transform import GeoTransform
 
@@ -593,8 +594,8 @@ def _transform_from_xy(group: Any) -> tuple[float, ...]:
         )
     x = np.asarray(group["x"][:])
     y = np.asarray(group["y"][:])
-    dx = float(x[1] - x[0]) if x.size > 1 else 1.0
-    dy = float(y[1] - y[0]) if y.size > 1 else -1.0
+    dx = cell_step(x) if x.size > 1 else 1.0
+    dy = cell_step(y) if y.size > 1 else -1.0
     return (float(x[0]) - dx / 2.0, dx, 0.0, float(y[0]) - dy / 2.0, 0.0, dy)
 
 
