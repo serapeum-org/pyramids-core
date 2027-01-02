@@ -52,7 +52,14 @@ def _in_memory(*days: Dataset) -> DatasetCollection:
 
 
 @pytest.fixture(
-    params=["float32", "int16", "packed", "in memory", "packed in memory", "zarr"]
+    params=[
+        "float32",
+        "int16",
+        "packed",
+        "in memory",
+        "packed in memory",
+        pytest.param("zarr", marks=pytest.mark.zarr),
+    ]
 )
 def rain(request, tmp_path) -> DatasetCollection:
     """The same two days of rain, stored in each of the ways that a collection reads."""
