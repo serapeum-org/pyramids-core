@@ -635,7 +635,8 @@ class TestEveryTestStepRunsInParallel:
         steps = {
             f"{job}: {step['name']}": _commands(step["run"])
             for job, definition in jobs.items()
-            for step in definition["steps"]
+            # A job that calls another workflow has no steps of its own.
+            for step in definition.get("steps", [])
             if re.search(r"\b(pytest|interop-tests|notebooks)\b", step.get("run", ""))
         }
         assert len(steps) >= 6, f"expected the six test steps, found {sorted(steps)}"
