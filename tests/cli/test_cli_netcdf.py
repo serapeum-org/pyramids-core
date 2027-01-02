@@ -69,6 +69,47 @@ def _write_store(path: Path, arrays: dict[str, tuple[dict[str, int], float]]) ->
     return str(path)
 
 
+def _write_curvilinear_store(path: Path, arrays: dict[str, tuple[str, ...]]) -> str:
+    """Write arrays that 2-D coordinates place on a 3 x 3 grid, and return the path.
+
+    Args:
+        path: Where to write it.
+        arrays: For each array, its dimensions. They belong to the root, and `time` has a
+            length of 4, `depth` of 2, and the others of 3. An array named `t/speed` lies on
+            the grid `t`, with `lat` and `lon` in that group. One named `speed_t` does too,
+            with `lat_t` and `lon_t`. The grid `t` starts at 9.5 degrees east, and `u` at 39.5.
+    """
+    store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+    root = store.GetRootGroup()
+    double = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    sizes = {"time": 4, "depth": 2}
+    dims = {
+        dim: root.CreateDimension(dim, None, None, sizes.get(dim, 3))
+        for dim in sorted({dim for names in arrays.values() for dim in names})
+    }
+    rows, columns = np.mgrid[0.0:3.0, 0.0:3.0]
+    places: dict[str, gdal.Group] = {}
+    for name, names in arrays.items():
+        group, _, leaf = name.rpartition("/")
+        grid, end = (group, "") if group else (name[-1], name[-2:])
+        if grid not in places:
+            places[grid] = root.CreateGroup(group) if group else root
+            plane = [dims[dim] for dim in names if dim not in sizes]
+            west = {"t": 10.0, "u": 40.0}[grid]
+            for axis, unit, values in (
+                (f"lat{end}", "degrees_north", 50.0 + rows),
+                (f"lon{end}", "degrees_east", west + columns),
+            ):
+                array = places[grid].CreateMDArray(axis, plane, double)
+                array.Write(values)
+                array.SetUnit(unit)
+        data = places[grid].CreateMDArray(leaf, [dims[dim] for dim in names], double)
+        data.Write(np.zeros([sizes.get(dim, 3) for dim in names]))
+        text = gdal.ExtendedDataType.CreateString()
+        data.CreateAttribute("coordinates", [], text).Write(f"lat{end} lon{end}")
+    return str(path)
+
+
 class TestNcListVars:
     """`pyramids nc list-vars`."""
 
@@ -222,30 +263,25 @@ class TestNcInfo:
         )
         assert self._bounds(capsys, path) == [-40.0, -6.0, 66.0, 2.0]
 
-    def test_bounds_cover_every_curvilinear_grid(self, tmp_path, capsys):
-        """Variables on the same dimensions can be placed by different 2-D coordinates."""
-        path = tmp_path / "curvilinear.nc"
-        store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
-        group = store.GetRootGroup()
-        double = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
-        dims = [group.CreateDimension(name, None, None, 3) for name in ("y", "x")]
-        rows, columns = np.mgrid[0.0:3.0, 0.0:3.0]
-        for grid, west in (("t", 10.0), ("u", 40.0)):
-            for name, unit, values in (
-                (f"lat_{grid}", "degrees_north", 50.0 + rows),
-                (f"lon_{grid}", "degrees_east", west + columns),
-            ):
-                array = group.CreateMDArray(name, dims, double)
-                array.Write(values)
-                array.SetUnit(unit)
-            data = group.CreateMDArray(f"speed_{grid}", dims, double)
-            data.Write(rows)
-            text = gdal.ExtendedDataType.CreateString()
-            data.CreateAttribute("coordinates", [], text).Write(
-                f"lat_{grid} lon_{grid}"
-            )
-        del group, dims, array, data, store
+    @pytest.mark.parametrize(
+        "arrays",
+        [
+            {"speed_t": ("y", "x"), "speed_u": ("y", "x")},
+            {"t/speed": ("y", "x"), "u/speed": ("y", "x")},
+            {"t/speed": ("time", "j", "i"), "u/speed": ("time", "j", "i")},
+        ],
+        ids=["one-group", "two-groups", "two-groups-and-unknown-names"],
+    )
+    def test_bounds_cover_every_curvilinear_grid(self, tmp_path, capsys, arrays):
+        """Variables on the same dimensions can have 2-D coordinates of their own."""
+        path = _write_curvilinear_store(tmp_path / "grids.nc", arrays)
         assert self._bounds(capsys, path) == [9.5, 49.5, 42.5, 52.5]
+
+    def test_bounds_of_a_curvilinear_file_with_the_level_last(self, tmp_path, capsys):
+        """Only the last two dimensions are a map when no name is known, so `w` has no box."""
+        arrays = {"t/speed": ("time", "j", "i"), "t/w": ("j", "i", "depth")}
+        path = _write_curvilinear_store(tmp_path / "level.nc", arrays)
+        assert self._bounds(capsys, path) == [9.5, 49.5, 12.5, 52.5]
 
     def test_coordinates_can_be_a_list_of_names(self, tmp_path, capsys):
         """CF asks for one text in `coordinates`, and a list of names is read as well."""

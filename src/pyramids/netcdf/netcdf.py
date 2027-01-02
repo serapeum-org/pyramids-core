@@ -7526,9 +7526,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     def _one_variable_of_each_grid(self, gridded: list[str]) -> list[str]:
         """The smallest data variable on each grid in the store, as opening a long one is slow.
 
-        Variables are on the same grid when they share their `coordinates` attribute, which
-        names the 2-D coordinates of a curvilinear grid, and their dimensions. Time, level and
-        the like do not count, as they do not place a variable.
+        Variables are on the same grid when they share their dimensions, and their group and
+        `coordinates` attribute, which lead to the 2-D coordinates of a curvilinear grid. Time,
+        level and the like do not count for a gridded variable, as they do not place it. They
+        do for the others, where the last two dimensions are taken for the map, whatever they
+        are.
 
         A variable with a dimension of length 0 is left out. It has no cells, and GDAL does
         not return from `AsClassicDataset` for one.
@@ -7551,9 +7553,10 @@ class NetCDFBase(CFHistoryMixin, Dataset):
                 dims = (
                     dim.GetFullName()
                     for dim in array.GetDimensions()
-                    if dim.GetName().lower() not in _NONSPATIAL_AXIS_NAMES
+                    if name not in gridded
+                    or dim.GetName().lower() not in _NONSPATIAL_AXIS_NAMES
                 )
-                grid = (placed_by, *dims)
+                grid = (name.rpartition("/")[0], placed_by, *dims)
                 this = (array.GetTotalElementsCount(), name)
                 grids[grid] = min(grids.get(grid, this), this)
         return [name for _, name in grids.values()]
