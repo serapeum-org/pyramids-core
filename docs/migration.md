@@ -1585,9 +1585,10 @@ nc.crop(bbox=(-1, -90, 360, 90), epsg=4326).get_dimension_values("y")[-1]
 -88.928                                 # after, as in the file
 ```
 
-So a crop far from the first row gives other rows than before, which are the ones in the box. An operation that keeps
-all rows, such as `isel`, `reduce` or this crop, writes the latitudes of the file. A crop of some rows writes them as
-the mean step gives them, which is 0.017 degrees off at most in this file. Grids with equal steps are as before.
+So a crop far from the first row gives other rows than before, which are the ones in the box. An operation on a store
+that keeps all rows, such as `isel`, `reduce` or this crop, writes the latitudes of the file. A crop of some rows, and a
+file written from a single variable, have them as the mean step gives them. That is 0.017 degrees off at most in this
+file. Grids with equal steps are as before.
 An axis with very different steps gets their mean as well, so that its extent ends where the axis does.
 `write_cog` with a `DataArray` and a GeoZarr store without a `GeoTransform` use the mean step too.
 
