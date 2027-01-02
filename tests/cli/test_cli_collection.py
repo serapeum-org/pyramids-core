@@ -128,6 +128,24 @@ class TestCollectionInfo:
             "the other fields still describe the first raster"
         )
 
+    @pytest.mark.parametrize("case", ["crs", None], ids=["mixed", "one-grid"])
+    def test_json_reports_the_grid_of_an_archive(self, tmp_path, capsys, case):
+        """The members of an archive are compared like files."""
+        second = _MIXED["crs"] if case else _FIRST
+        path = _archive(tmp_path, _two_file_stack(tmp_path, **second))
+        argv = ["collection", "info", path, "--source", "archive", "--json"]
+        assert main(argv) == 0
+        assert json.loads(capsys.readouterr().out)["same_grid"] is (case is None)
+
+    def test_same_grid_is_about_the_grid_only(self, tmp_path, capsys):
+        """Rasters with 1 and 2 bands can be on one grid, as `raster advanced same-grid` says."""
+        stack = _two_file_stack(tmp_path, **_FIRST)
+        grid = GeoReference(geo=_WEST, epsg=32618)
+        two_bands = Dataset.from_array(np.ones((2, 2, 3), "float32"), geo_ref=grid)
+        two_bands.io.to_file(str(tmp_path / "b_2022-06-02.tif"))
+        assert main(["collection", "info", stack, "--json"]) == 0
+        assert json.loads(capsys.readouterr().out)["same_grid"] is True
+
     def test_text_summary(self, cli_stack, capsys):
         """The default (non-JSON) form prints one key per line."""
         assert main(["collection", "info", cli_stack]) == 0
@@ -149,6 +167,7 @@ _MIXED = {
     "shape": {"epsg": 32618, "geo": _WEST, "shape": (3, 4)},
     "origin": {"epsg": 32618, "geo": _FIFTY_KM_EAST, "shape": (2, 3)},
 }
+_FIRST = {"epsg": 32618, "geo": _WEST, "shape": (2, 3)}
 _MISMATCH = {
     "crs": "CRS EPSG:32636 != EPSG:32618",
     "shape": "shape (1, 3, 4) != (1, 2, 3)",
@@ -177,6 +196,15 @@ def _two_file_stack(tmp_path, *, epsg: int, geo: tuple, shape: tuple) -> str:
             geo_ref=GeoReference(geo=its_geo, epsg=its_epsg),
         ).io.to_file(str(tmp_path / name))
     return str(tmp_path / "[ab]_*.tif")
+
+
+def _archive(tmp_path, stack: str) -> str:
+    """Put the rasters that a glob matches into a zip file, and return its path."""
+    path = tmp_path / "stack.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        for name in sorted(_glob.glob(stack)):
+            archive.write(name, Path(name).name)
+    return str(path)
 
 
 class TestCollectionOneGrid:
@@ -208,6 +236,7 @@ class TestCollectionOneGrid:
         [
             (["resample"], ["--freq", "MS"]),
             (["analytics", "mann-kendall"], []),
+            (["analytics", "cumsum"], []),
             (["export", "netcdf"], []),
             (["export", "zarr"], []),
         ],
@@ -220,6 +249,24 @@ class TestCollectionOneGrid:
         assert main(argv) == 1, f"{verb} must refuse a mixed stack"
         err = capsys.readouterr().err
         assert "CRS EPSG:32636 != EPSG:32618" in err, f"not the grid error: {err!r}"
+
+    def test_an_archive_is_refused_too(self, tmp_path, capsys):
+        """A mixed stack is no better inside a zip file."""
+        path = _archive(tmp_path, _two_file_stack(tmp_path, **_MIXED["crs"]))
+        out = tmp_path / "cube.nc"
+        argv = ["collection", "export", "netcdf", path, str(out), "--source", "archive"]
+        assert main(argv) == 1
+        assert "CRS EPSG:32636 != EPSG:32618" in capsys.readouterr().err
+        assert not out.exists()
+
+    def test_merge_still_joins_two_tiles(self, tmp_path):
+        """Two tiles of 2 x 3 cells side by side make one raster of 2 x 6."""
+        beside = (503000.0, 1000.0, 0.0, 500000.0, 0.0, -1000.0)
+        stack = _two_file_stack(tmp_path, epsg=32618, geo=beside, shape=(2, 3))
+        out = str(tmp_path / "merged.tif")
+        assert main(["collection", "merge", stack, out]) == 0
+        merged = Dataset.read_file(out)
+        assert (merged.rows, merged.columns) == (2, 6)
 
     def test_an_aligned_stack_still_opens(self, tmp_path):
         """The check passes a stack that does share one grid."""

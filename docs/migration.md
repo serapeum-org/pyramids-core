@@ -1570,14 +1570,14 @@ case, so a configured one could only get in its way.
 
 **The collection verbs that combine the same cell of every raster refuse a mixed stack**
 ([#2194](https://github.com/serapeum-org/pyramids-core/issues/2194)). `pyramids collection reduce`, `resample`,
-the `analytics` group, `export netcdf` and `export zarr` now exit 1 when the rasters are not all on one grid,
-naming the file and the reason, where they used to add cell to cell and write a result with the grid of the
-first raster. Bring the files to one grid first with `pyramids collection align`, or keep them apart. `merge`,
-`align`, `reproject`, `crop`, `clip`, `export file` and `export cog` are unchanged. The Python default,
-`DatasetCollection.from_files(validate=False)`, is unchanged too.
+the `analytics` group, `export netcdf` and `export zarr` now exit 1 when the rasters are not all on one grid, or differ
+in the number of bands or the data type, naming the file and the reason. They used to add cell to cell and write a
+result with the grid of the first raster. Bring the files to one grid first with `pyramids collection align`, or keep
+them apart. The other verbs are unchanged, and so is the Python default, `DatasetCollection.from_files(validate=False)`.
 
-**`pyramids collection info` reports `same_grid`.** A new field in its output, `null` for `--source zarr` and
-`--source archive`.
+**`DatasetCollection.from_archive` takes `validate`,** with the meaning and the default it has in `from_files`.
+
+**`pyramids collection info` reports `same_grid`.** A new field in its output, `null` for `--source zarr`.
 
 **`nc info` prints the bounds of the variables**
 ([#2192](https://github.com/serapeum-org/pyramids-core/issues/2192)). It used to print the box of a placeholder of

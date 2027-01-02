@@ -56,7 +56,6 @@ from pyramids._cli_shared import (
     refuse_non_empty_dir,
     validate_index_pattern,
 )
-from pyramids.base._errors import AlignmentError
 from pyramids.base._reductions import COUNTING_REDUCERS, REDUCERS
 from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
@@ -123,8 +122,8 @@ def _open_collection(
             combines the same cell of every raster, such as `reduce`, a file from
             another tile or CRS is added to the rest without an error and the
             result keeps the grid of the first one (#2194). It reads the header of
-            every file, not its cells. Only `--source files` is checked: a Zarr
-            store is already one cube, and `from_archive` takes no such argument.
+            every file, not its cells. A Zarr store is not checked, because it is
+            already one cube.
 
     Returns:
         DatasetCollection: The assembled stack.
@@ -141,7 +140,9 @@ def _open_collection(
             coll = DatasetCollection.from_zarr(pattern)
     elif source == "archive":
         coll = DatasetCollection.from_archive(
-            pattern, member_glob=getattr(args, "member_glob", "*")
+            pattern,
+            member_glob=getattr(args, "member_glob", "*"),
+            validate=same_grid,
         )
     else:
         paths = sorted(_glob.glob(pattern, recursive=True))
@@ -155,26 +156,27 @@ def _open_collection(
     return coll
 
 
-def _shares_one_grid(args: argparse.Namespace) -> bool | None:
-    """Whether every raster of the stack is on one grid, without refusing it.
+def _shares_one_grid(args: argparse.Namespace, coll: DatasetCollection) -> bool | None:
+    """Whether every raster of the stack is on the grid of the first one.
 
-    What `_open_collection(same_grid=True)` enforces, reported as a value, so
-    `info` can say that a stack is mixed instead of ending the command.
+    Only the grid is compared, as by `pyramids raster advanced same-grid`. The verbs that
+    combine cells also refuse another number of bands and another data type.
 
     Args:
-        args: Parsed args carrying `glob` and, optionally, `source`.
+        args: Parsed args carrying, optionally, `source`.
+        coll: The stack that they opened.
 
     Returns:
-        bool | None: `True` or `False` for `--source files`, and `None` for the
-            other sources, which the check does not reach.
+        bool | None: `None` for a Zarr store, which is already one cube.
     """
     shares: bool | None = None
-    if getattr(args, "source", "files") == "files":
-        try:
-            _open_collection(args, same_grid=True)
-            shares = True
-        except AlignmentError:
-            shares = False
+    if getattr(args, "source", "files") != "zarr":
+        shares = True
+        for path in (coll.files or [])[1:]:
+            with Dataset.read_file(path) as raster:
+                shares = coll.base.spatial.same_grid(raster)
+            if not shares:
+                break
     return shares
 
 
@@ -211,12 +213,11 @@ def _resolve_times(args: argparse.Namespace, coll: DatasetCollection) -> Any:
 
 
 def _cmd_collection_info(args: argparse.Namespace) -> int:
-    """Handle ``pyramids collection info`` — summarise a temporal raster stack.
+    """Handle `pyramids collection info` — summarise a temporal raster stack.
 
-    Every field but `rasters` and `same_grid` describes the first raster. `same_grid`
-    says whether the others are on its grid, and is `None` for a source this does not
-    reach; a mixed stack is reported rather than refused, because naming it is what the
-    command is for.
+    `epsg`, `cell_size`, `rows` and `columns` are those of the first raster. `same_grid`
+    says whether the others are on its grid, and is `None` for a Zarr store; a mixed stack
+    is reported rather than refused, because naming it is what the command is for.
 
     Args:
         args: Parsed args with `glob`, `source`, `member_glob`, `json`.
@@ -233,7 +234,7 @@ def _cmd_collection_info(args: argparse.Namespace) -> int:
         "cell_size": json_safe(float(base.cell_size)),
         "rows": base.rows,
         "columns": base.columns,
-        "same_grid": _shares_one_grid(args),
+        "same_grid": _shares_one_grid(args, coll),
         "time": None if time_axis is None else [str(value) for value in time_axis],
     }
     if args.json:

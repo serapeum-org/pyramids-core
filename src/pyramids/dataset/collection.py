@@ -4882,52 +4882,59 @@ class DatasetCollection(CFHistoryMixin):
         member_glob: str = "*",
         meta: RasterMeta | None = None,
         open_options: dict[str, str] | list[str] | tuple[str, ...] | None = None,
+        validate: bool = False,
     ) -> DatasetCollection:
         """Build a collection from the raster members of an archive.
 
         Lists the archive's members (locally or over the network — a remote ZIP
-        is read via the chained ``/vsizip//vsicurl/…`` path) and hands them to
+        is read via the chained `/vsizip//vsicurl/…` path) and hands them to
         :meth:`from_files`, so each matching member becomes one timestep. Only
         the first member is opened eagerly; the rest are opened on demand.
 
         For "merge all members into one multi-band :class:`Dataset`" (bands,
         not timesteps) use :meth:`pyramids.dataset.Dataset.from_archive`.
 
-        The archive's file name must carry a recognised extension (``.zip`` /
+        The archive's file name must carry a recognised extension (`.zip` /
         `.tar` / `.tar.gz` / `.tgz` / `.gz`) -- GDAL's archive handlers key off the
         extension. An extension-less download URL (e.g. an Earth Engine
-        ``getDownloadURL`` ending in ``:getPixels``) must first be fetched and
-        saved with a ``.zip`` name (or written to ``/vsimem/<name>.zip`` via
+        `getDownloadURL` ending in `:getPixels`) must first be fetched and
+        saved with a `.zip` name (or written to `/vsimem/<name>.zip` via
         :func:`osgeo.gdal.FileFromMemBuffer`) before calling this.
 
         Args:
             url_or_path: Path or URL of the archive (`.zip` / `.tar` /
                 `.tar.gz` / `.tgz` / `.gz`).
-            kind: Archive kind — ``"zip"``, ``"tar"`` (also ``"tar.gz"`` /
-                ``"tgz"``), ``"gzip"`` (also ``"gz"``), or ``"auto"`` (default,
+            kind: Archive kind — `"zip"`, `"tar"` (also `"tar.gz"` /
+                `"tgz"`), `"gzip"` (also `"gz"`), or `"auto"` (default,
                 infer from the extension).
             member_glob: :mod:`fnmatch` pattern selecting which members to
                 include, applied to top-level member names and sorted. Default
-                ``"*"`` (all). Pass e.g. ``"*.tif"`` to skip sidecar files.
+                `"*"` (all). Pass e.g. `"*.tif"` to skip sidecar files.
             meta: Optional pre-computed :class:`RasterMeta` for the timesteps.
-            open_options: GDAL open options (mapping or ``["KEY=VALUE"]``) applied
+            open_options: GDAL open options (mapping or `["KEY=VALUE"]`) applied
                 to every per-member open, forwarded to :meth:`from_files`. Default
-                ``None`` — no options (#1025).
+                `None` — no options (#1025).
+            validate: When `True`, compare the header of every member with the first
+                one, as :meth:`from_files` does, and raise on a mismatch. Default `False`.
 
         Returns:
-            DatasetCollection: A collection whose ``time_length`` is the number
+            DatasetCollection: A collection whose `time_length` is the number
             of matching members.
 
         Raises:
-            FileFormatNotSupportedError: ``kind="auto"`` and the extension is
+            FileFormatNotSupportedError: `kind="auto"` and the extension is
                 not recognised, or the archive could not be listed.
-            FileNotFoundError: No member matched ``member_glob``.
-            ValueError: ``kind`` is not a recognised archive kind.
+            FileNotFoundError: No member matched `member_glob`.
+            ValueError: `kind` is not a recognised archive kind.
+            AlignmentError: `validate` is set, and a member has another shape, dtype,
+                geotransform or CRS than the first one.
         """
         dir_vsi = _io._archive_dir_vsi(url_or_path, kind)
         members = _io._archive_members(dir_vsi, member_glob)
         member_paths = [f"{dir_vsi}/{m}" for m in members]
-        return cls.from_files(member_paths, meta=meta, open_options=open_options)
+        return cls.from_files(
+            member_paths, meta=meta, open_options=open_options, validate=validate
+        )
 
     @property
     def values(self) -> np.typing.NDArray:
