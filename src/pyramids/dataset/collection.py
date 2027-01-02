@@ -811,7 +811,8 @@ def _unpack_lazy_timestep(
 
     Returns:
         The lazy `float64` cube in physical units -- a band with no usable recipe gets
-        the identity -- or `stored` unchanged, same dtype, when no band is packed.
+        the identity -- or the cube in its stored units when no band is packed. That one
+        keeps its dtype, except for whole numbers that got a `NaN` from `numbers`.
 
     Raises:
         RuntimeError: GDAL cannot open the file's header (the same failure the lazy
@@ -3212,11 +3213,12 @@ class DatasetCollection(CFHistoryMixin):
         source chunk is read once regardless of op.
 
         A cell is a gap when it is `NaN` or holds the no-data number that its band
-        declares (e.g. `-9999`); a file that declares none is read with the number of
-        the collection. A cell without a value in a window is `NaN` for every op, also
-        for `"sum"`. The returned :class:`~pyramids.dataset.Dataset` declares `NaN` as
-        its no-data value. Whole numbers become `float64`, which has a `NaN`, unless no
-        band declares a number.
+        declares (e.g. `-9999`); a timestep that declares none is read with the number
+        of the collection. A cell without a value in a window is `NaN` for every op,
+        also for `"sum"`, and the returned :class:`~pyramids.dataset.Dataset` declares
+        `NaN` as its no-data value. Whole numbers have no `NaN`, so a stack of them that
+        declares a number gives `float64`. One that declares none has no gaps, and its
+        `"sum"`, `"min"` and `"max"` stay whole numbers.
 
         Args:
             times: Per-timestep timestamps, length `self.time_length`. Any
@@ -3646,7 +3648,15 @@ class DatasetCollection(CFHistoryMixin):
         return self.series.rolling_exp(alpha, how)
 
     def _reduce(self, op_name: str, *, skipna: bool) -> np.typing.NDArray:
-        """Shared reduction dispatcher over the time axis."""
+        """Reduce the whole time axis with one of the six associative operations.
+
+        Args:
+            op_name: One of `mean`, `sum`, `min`, `max`, `std` and `var`.
+            skipna: Leave the gaps out. When `False`, a cell with a gap is NaN.
+
+        Returns:
+            np.ndarray: The `(bands, rows, cols)` reduction, with NaN where a cell has no value.
+        """
         func = require_backend_method(
             "resolve_dask_op", "DatasetCollection reductions"
         )(op_name, skipna=skipna)
@@ -3838,7 +3848,32 @@ class DatasetCollection(CFHistoryMixin):
         return self._reduce("mean", skipna=skipna)
 
     def sum(self, *, skipna: bool = True) -> np.typing.NDArray:
-        """Element-wise sum across the time axis. A cell without any value is `NaN`, and not 0. See :meth:`mean`."""
+        """Element-wise sum across the time axis.
+
+        A cell without any value is `NaN` with either `skipna`, and not 0.
+
+        Args:
+            skipna: See :meth:`mean`.
+
+        Returns:
+            np.ndarray: Sum array of shape `(bands, rows, cols)`.
+
+        Examples:
+            - Two days of rain. The second cell has a gap on one of them, the third on both:
+                ```python
+                >>> import numpy as np
+                >>> from pyramids.dataset import Dataset, DatasetCollection, GeoReference
+                >>> geo = GeoReference(top_left_corner=(0, 1), cell_size=1.0, epsg=4326)
+                >>> rain = [
+                ...     Dataset.from_array(np.array([day]), geo_ref=geo, no_data_value=-9999.0)
+                ...     for day in ([1.0, 1.0, -9999.0], [10.0, -9999.0, -9999.0])
+                ... ]
+                >>> stack = DatasetCollection(rain[0], time_length=2, datasets=rain)
+                >>> stack.sum().tolist()  # doctest: +SKIP
+                [[[11.0, 1.0, nan]]]
+
+                ```
+        """
         return self._reduce("sum", skipna=skipna)
 
     def min(self, *, skipna: bool = True) -> np.typing.NDArray:
