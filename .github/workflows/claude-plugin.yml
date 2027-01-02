@@ -1,0 +1,62 @@
+name: Claude Plugin - Tests
+
+# The tests of the Claude Code plugin in `claude-plugin/`. They live in `claude-plugin/tests/`, outside
+# `tests/`, so a problem in the plugin turns only this workflow red.
+
+permissions:
+  contents: read
+
+on:
+  # The tests read the version in `pyproject.toml` and the marketplace workflow, and look up the
+  # commands of the skills in the command line.
+  pull_request:
+    paths:
+      - "claude-plugin/**"
+      - "docs/claude-code-plugin.md"
+      - "src/pyramids/**/*cli*.py"
+      - "pyproject.toml"
+      - "pixi.lock"
+      - ".github/workflows/claude-plugin.yml"
+      - ".github/workflows/claude-plugin-evals.yml"
+      - ".github/workflows/marketplace.yml"
+  push:
+    branches: [main]
+    paths:
+      - "claude-plugin/**"
+      - "docs/claude-code-plugin.md"
+      - "src/pyramids/**/*cli*.py"
+      - "pyproject.toml"
+      - "pixi.lock"
+      - ".github/workflows/claude-plugin.yml"
+      - ".github/workflows/claude-plugin-evals.yml"
+      - ".github/workflows/marketplace.yml"
+  workflow_dispatch:
+
+# A pull request supersedes its own run; every run on `main` is kept. Mirrors tests.yml.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  claude-plugin:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: serapeum-org/github-actions/actions/python-setup/pixi@71653ea9fc52dff9166b270614a41d7e42b3453a # pixi/v1.3.0
+        with:
+          environments: bare
+          activate-environment: bare
+          cache: ${{ !startsWith(matrix.os, 'windows') }}
+          version: v0.84.2
+
+      - name: Run the plugin tests
+        run: pixi run -e bare pytest claude-plugin/tests
