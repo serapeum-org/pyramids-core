@@ -85,6 +85,7 @@ from pyramids.base.protocols import ArrayLike
 from pyramids.base.remote import is_remote, redact_credentials
 from pyramids.dataset import Dataset
 from pyramids.dataset._exclude import require_frame_interval
+from pyramids.dataset._mask import counted_cells
 from pyramids.dataset._plot_helpers import nonnull_group_kwargs
 from pyramids.dataset._read_window import resolve_read_window
 from pyramids.dataset.abstract_dataset import DEFAULT_NO_DATA_VALUE
@@ -8120,15 +8121,37 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         )
 
     @staticmethod
+    def _warn_of_a_lost_mask(name: str, result: Dataset) -> None:
+        """Say that a variable of a store cannot mark the cells an operation left empty.
+
+        A band that uses every value of its type has those cells in a mask
+        (`_Spatial._empty_cell_marks`), and a NetCDF variable has no place for one.
+
+        Args:
+            name: The variable.
+            result: What the operation gave for it.
+
+        Warns:
+            UserWarning: `result` has a mask. Its cells without data hold `0` in the store.
+        """
+        if counted_cells(result.raster) is not None:
+            warnings.warn(
+                f"{name!r} uses every value of its type, so its cells without data hold 0 "
+                "and nothing marks them: a NetCDF variable cannot keep a mask. Call the "
+                f"operation on nc.get_variable({name!r}), which keeps it, or change the "
+                "type first with nc.analysis.astype(...).",
+                UserWarning,
+                stacklevel=_caller_stacklevel(),
+            )
+
+    @staticmethod
     def _add_spatial_var_spec(name, var, res, rg, dims, coords, var_specs) -> None:
         """Add one spatial variable's band dimension / coordinate and its var-spec to the builders.
 
         `attrs` carries the source variable's own no-data sentinel (when it declared one), so a
         variable that actually has no-data keeps it per-variable; the template's no-data is
-        additionally recorded as the global `nodata`. (Writing `scalar_no_data(res.no_data_value)`
-        unconditionally was rejected — it surfaces GDAL's uninitialised default as a spurious
-        out-of-range `_FillValue` for no-data-less vars, so the value is read off the *source
-        array's* own slot instead.)
+        additionally recorded as the global `nodata`. A variable whose source declares none gets
+        the value that the operation declared for the cells it left empty, as in the eager arm.
 
         The packing is added back by hand. GDAL lifts `scale_factor` / `add_offset` out of the
         attribute dictionary into the MDArray's own scale and offset slots, so `_read_attributes`
@@ -8154,6 +8177,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         `tests/netcdf/structure/test_fan_out_arms_agree.py` pins the agreements and records both
         remaining differences.
         """
+        NetCDFBase._warn_of_a_lost_mask(name, res)
         # A spatial name comes from the readable enumeration, so it may be
         # group-qualified; the resolver walks the path, `OpenMDArray` does not.
         src_md = open_mdarray(rg, name)
@@ -8174,17 +8198,18 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # entry is written as an ordinary attribute and read back as 0.0, which
         # is worse than none.
         #
-        # The value is read off the **source array's** slot rather than
-        # `res.no_data_value`, because the source's own declaration is the
-        # thing being carried; `res` reports a value derived through the warp.
-        # The two were measured across the corpus and never disagree -- 18
-        # variable pairs, the only difference a `nan != nan` artefact -- and on
-        # the no-fill fixture the warped wrapper does not invent a default
-        # either. So this is a choice of the more direct source, not a
-        # correction of a divergence: an earlier comment here claimed the
-        # wrapper stamps GDAL's uninitialised default on every no-data-less
-        # variable, and that is not observable on any fixture in the suite.
+        # The value is read off the **source array's** slot, because the
+        # source's own declaration is the thing being carried; `res` reports
+        # the same value, derived through the warp.
         src_ndv = src_md.GetNoDataValue() if src_md is not None else None
+        if src_ndv is None:
+            # A source that declares none has the cells that the operation left
+            # empty marked with a value that the data does not use, and `res`
+            # declares it. The slabs hold that value, so the file has to say so,
+            # as the eager arm does, or the cells read as measurements.
+            src_ndv = NetCDFBase._storable_no_data(
+                res.no_data_value, np.empty(0, res.numpy_dtype[0])
+            )
         if src_ndv is not None and "nodata" not in attrs:
             attrs["nodata"] = src_ndv
         band_dims = var._band_dim_names
@@ -8579,6 +8604,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # variable now returns (#1241); the compensation below then stays the inverse of
             # GDAL's flatten exactly as before.
             var_arr = var_result.read_array(unpack=False, squeeze=True)
+            NetCDFBase._warn_of_a_lost_mask(var_name, var_result)
             if var_arr.ndim == 2 and var._band_dim_name is not None:
                 var_arr = np.expand_dims(var_arr, axis=0)
             # Un-flatten the band axes back to one axis per band dimension — the

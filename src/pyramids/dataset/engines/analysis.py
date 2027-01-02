@@ -5666,12 +5666,12 @@ class _Analysis(_Engine["Dataset"]):
             max_samples (int, optional):
                 Opt-in cap on how many pixels of the band are read to build the
                 coverage mask. When set and the band has more than
-                ``max_samples`` cells, GDAL reads a nearest-neighbour
-                **decimated** grid (~``max_samples`` cells) instead of the full
+                `max_samples` cells, GDAL reads a nearest-neighbour
+                **decimated** grid (~`max_samples` cells) instead of the full
                 band, so a very large raster is footprinted without materialising
                 it whole. The extracted polygon is then **approximate** -- traced
                 on the coarser grid, so its edges and area are coarser than the
-                exact footprint. ``None`` (default) reads every pixel, so the
+                exact footprint. `None` (default) reads every pixel, so the
                 footprint is exact.
 
         Returns:
@@ -5679,13 +5679,14 @@ class _Analysis(_Engine["Dataset"]):
                 - geodataframe containing the polygon representing the extent of the raster. the extent column should
                   contain a value of 2 only.
                 - if the dataset had separate polygons, each polygon will be in a separate row.
+                - the polygons have the CRS of the raster, and no CRS when the raster has none.
                 - `None` (with a logged warning) when no cell of the band is covered.
 
         Raises:
             ValueError: `max_samples` is not `None` and is less than 1.
 
         Examples:
-            - Build a raster whose non-flooded cells are ``0`` and whose flooded cells
+            - Build a raster whose non-flooded cells are `0` and whose flooded cells
               carry a positive depth. Excluding the zero cells extracts the flood extent
               as one polygon per connected region:
 
@@ -5702,7 +5703,7 @@ class _Analysis(_Engine["Dataset"]):
               ```
 
             - Extract the footprint of the flooded cells by excluding the zero-depth
-              cells. Covered cells are flagged with the value ``2``:
+              cells. Covered cells are flagged with the value `2`:
 
               ```python
               >>> extent = dataset.analysis.footprint(band=0, exclude_values=[0])

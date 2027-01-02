@@ -102,6 +102,7 @@ def warp_to_dataset(
     dataset_class: type[Dataset] | None = None,
     error_message: str = "GDAL could not warp the dataset.",
     pin: bool = True,
+    alpha_is_mask: bool = False,
 ) -> Dataset:
     """Warp `source` and return the result with its warp source pinned.
 
@@ -124,10 +125,16 @@ def warp_to_dataset(
         pin: Whether the result should hold the source raster alive. Only a
             lazy (VRT) result reads through to the source; a materialised one
             does not, so its caller passes `False`.
+        alpha_is_mask: Whether the warp was asked for an alpha band (`dstAlpha`)
+            to mark the cells that it leaves empty. The result then has the
+            bands of the source, with the alpha band as their mask. A mask
+            needs no value of the bands, so it serves a band that uses all of
+            them.
 
     Returns:
         Dataset: The warped result, holding a strong reference to the source
-        raster in ``_warp_source``.
+        raster in `_warp_source`. With `alpha_is_mask` that is a tuple of the
+        warp and the source raster, for the result is a view of the warp.
 
     Raises:
         RuntimeError: GDAL returned no dataset.
@@ -135,6 +142,15 @@ def warp_to_dataset(
     warped = gdal.Warp("", source.raster, options=options)
     if warped is None:
         raise RuntimeError(error_message)
+    pinned: gdal.Dataset | tuple[gdal.Dataset, ...] = source.raster
+    if alpha_is_mask:
+        bands = list(range(1, warped.RasterCount))
+        view = gdal.Translate(
+            "", warped, format="VRT", bandList=bands, maskBand=warped.RasterCount
+        )
+        if view is None:
+            raise RuntimeError(error_message)
+        warped, pinned = view, (warped, source.raster)
     # GDAL's warper carries dataset/band metadata and the RAT across but drops
     # per-band category names, so a classified raster loses its legend on every
     # warp (to_crs / cutline crop / orthorectify / georeference).
@@ -142,6 +158,6 @@ def warp_to_dataset(
     carry_raster_metadata(source.raster, warped, categories_only=True)
     cls = source.__class__ if dataset_class is None else dataset_class
     result = cls(warped, access=access)
-    if pin:
-        result._warp_source = source.raster
+    if pin or alpha_is_mask:
+        result._warp_source = pinned
     return result

@@ -131,12 +131,16 @@ class TestTheLatitudesOfAResult:
         np.testing.assert_allclose(made.get_dimension_values("lat_2"), latitudes)
 
     def test_some_rows(self, store, latitudes):
-        """They are where the step puts them, as those of the variable cut alone: on one grid with it."""
+        """They are where the step puts them, as those of the variable cut alone: on one grid with it.
+
+        All variables of the file share these rows, also the two that declare no no-data value.
+        """
         box = {"bbox": (-1.0, 20.0, 360.0, 60.0), "epsg": 4326}
         made, alone = store.crop(**box), store.get_variable("tas").crop(**box)
         kept = latitudes[(latitudes > 19.3) & (latitudes < 60.7)]
-        found = made.get_dimension_values(f"y_{kept.size}")
-        np.testing.assert_allclose(found, kept, atol=0.018)
+        rows = [name for name in made.dimension_names if name.startswith("y")]
+        assert rows == ["y"]
+        np.testing.assert_allclose(made.get_dimension_values("y"), kept, atol=0.018)
         assert made.get_variable("tas").spatial.same_grid(alone)
 
     def test_other_rows_get_their_own(self, store):

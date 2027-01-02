@@ -245,6 +245,48 @@ without resampling. A rotated raster beside north-up ones used to be left out of
 and is now resampled onto their grid. Check a mosaic that was built from such a mix: it was missing data
 ([#2009](https://github.com/serapeum-org/pyramids-core/issues/2009)).
 
+**`to_crs`, `align` and `crop` mark the cells that they leave without data.** A reprojected raster does not fill its
+new box, `align` can reach beyond the raster, and a crop to a polygon leaves out the cells outside it. When the raster
+declares no no-data value, those cells held `0`, which reads as a measurement: a raster of sevens had a mean of 5.013
+after `to_crs(3035)`. They now hold a value that the data does not use, and the result declares it: `NaN` for floats,
+and a value that no band holds, such as -9999, for whole numbers
+([#2171](https://github.com/serapeum-org/pyramids-core/issues/2171)). What changes for such a raster:
+
+- The result declares a no-data value where it declared none, and a NetCDF file written from it has a `_FillValue`.
+- A crop to a polygon is cut to the cells that hold data, as for a raster that declares a no-data value.
+- A band that uses every value that could serve, such as a byte image that holds all 256, gets a mask of these
+  cells instead. They still hold `0`, and `io.read_array(masked=True)` leaves them out. A whole NetCDF store cannot
+  keep a mask, and warns.
+- An image with an alpha band does not change: that band marks these cells already.
+- `Dataset.from_band_files(align=True)` declares a value for the cells that a smaller file does not reach.
+- A raster of whole numbers is read once to find the value, so `to_crs` is no longer lazy for it. Declare a no-data
+  value on the raster to avoid that.
+- For the zeros of before, call `analysis.fillna(0)` on the result.
+
+**A crop and a reprojection of `int64` or `uint64` data keep the no-data value.** `spatial.crop` with a polygon and
+`spatial.to_crs` gave a result that declared none, so its empty cells counted as data, and such a crop was not cut to
+the polygon. For `uint64` the cells outside the polygon held 9223372036854775808
+([#2174](https://github.com/serapeum-org/pyramids-core/issues/2174)).
+
+**A crop keeps every cell in its place.** `spatial.crop`, and the crop of a NetCDF store and of a `DatasetCollection`,
+removed every row and column without data, also in the middle of the result. The cells behind such a gap then had the
+coordinates of other cells, without an error. It happened with a mask of several parts, such as two fields, and over
+gaps of the data itself, such as land in a file of the sea. Only the border without data is cut off now, so such a crop
+has more rows or columns than before, and each cell is where its value belongs. Make these crops again
+([#2173](https://github.com/serapeum-org/pyramids-core/issues/2173)).
+
+**A mask without a CRS is read in the CRS of the raster.** `spatial.crop(mask)`, the crop of a NetCDF store and of a
+`DatasetCollection`, and `vector.to_geodataframe(mask=...)` took the coordinates of such a mask for longitude and
+latitude. On a raster in metres that stopped with `Cutline transformation failed`, or found no cell. A mask in
+longitude and latitude without a CRS worked on such a raster by that guess, and finds no cell now: the error says that
+the mask has no CRS. Give it one with `mask.set_crs(4326)`. `crop(bbox=...)` without `epsg` has always read the box in
+the CRS of the raster ([#2177](https://github.com/serapeum-org/pyramids-core/issues/2177)).
+
+**Shapes made from a raster without a CRS have none either.** `vector.to_polygons`, `vector.contour` and
+`analysis.footprint` labelled them EPSG:4326, whatever the coordinates were, so a reprojection of them gave wrong or
+infinite coordinates without an error. If the code after them needs a CRS, declare it first on the raster with
+`spatial.set_crs` ([#2175](https://github.com/serapeum-org/pyramids-core/issues/2175)).
+
 **`merge_rasters` leaves no source out.** A raster that stores its southernmost row first (south-up) used to be left out
 of the mosaic, with only a GDAL warning, or to raise when it was alone. It is merged now, and the mosaic is north-up.
 `method="first"` and `method="last"` also left out a source whose bands differ from those of the others in number, data

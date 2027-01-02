@@ -643,6 +643,16 @@ class TestDatasourceToGdf:
             back = datasource_to_gdf(ds)
         assert len(back) == 0
 
+    def test_a_layer_without_a_crs_gives_a_frame_without_one(self):
+        """GeoJSON without a CRS means longitude and latitude, and the layer says nothing of the kind."""
+        with scratch_layer("points", srs=None) as (ds, layer):
+            feature = ogr.Feature(layer.GetLayerDefn())
+            feature.SetGeometry(ogr.CreateGeometryFromWkt("POINT (500000 4000000)"))
+            layer.CreateFeature(feature)
+            frame = datasource_to_gdf(ds)
+        assert frame.crs is None
+        assert frame.geometry.iloc[0].coords[0] == (500000.0, 4000000.0)
+
 
 class TestStripGeojsonCrs:
     """Tests for the byte-level `crs` removal used when a CRS has no URN form."""

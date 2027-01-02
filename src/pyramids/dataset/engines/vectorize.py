@@ -303,45 +303,45 @@ class _Vector(_Engine["Dataset"]):
     ) -> FeatureCollection:
         """Trace iso-value contours from a raster band into a vector layer.
 
-        The GDAL-native equivalent of ``gdal_contour``: it walks one band of the
+        The GDAL-native equivalent of `gdal_contour`: it walks one band of the
         raster and emits either contour *lines* at each level (the default) or
-        filled contour *polygons* between successive levels (``polygonize=True``).
-        Levels are set either by a regular ``interval`` (anchored at ``base``) or
-        by an explicit ``fixed_levels`` list — supply exactly one of the two.
+        filled contour *polygons* between successive levels (`polygonize=True`).
+        Levels are set either by a regular `interval` (anchored at `base`) or
+        by an explicit `fixed_levels` list — supply exactly one of the two.
 
         Args:
             interval (float | None):
-                Spacing between contour levels, anchored at ``base`` (e.g.
-                ``interval=10`` with ``base=0`` yields levels …, -10, 0, 10, …).
-                Mutually exclusive with ``fixed_levels``.
+                Spacing between contour levels, anchored at `base` (e.g.
+                `interval=10` with `base=0` yields levels …, -10, 0, 10, …).
+                Mutually exclusive with `fixed_levels`.
             fixed_levels (list[float] | None):
                 Explicit list of levels to contour. Mutually exclusive with
-                ``interval``.
+                `interval`.
             base (float):
-                The level the regular ``interval`` is anchored to. Ignored when
-                ``fixed_levels`` is given. Defaults to ``0.0``.
+                The level the regular `interval` is anchored to. Ignored when
+                `fixed_levels` is given. Defaults to `0.0`.
             band (int):
-                Zero-based index of the band to contour. Defaults to ``0``.
+                Zero-based index of the band to contour. Defaults to `0`.
             attribute (str):
                 Name of the elevation attribute written to each feature. In
-                ``polygonize`` mode two columns ``<attribute>_min`` and
-                ``<attribute>_max`` are written instead. Defaults to ``"elev"``.
+                `polygonize` mode two columns `<attribute>_min` and
+                `<attribute>_max` are written instead. Defaults to `"elev"`.
             polygonize (bool):
-                When ``True`` emit filled polygons between levels rather than
-                contour lines. Defaults to ``False``.
+                When `True` emit filled polygons between levels rather than
+                contour lines. Defaults to `False`.
 
         Returns:
             FeatureCollection:
                 A :class:`~pyramids.feature.FeatureCollection` of contour
-                ``LineString`` features (or ``Polygon`` features when
-                ``polygonize=True``), carrying the source CRS and the elevation
-                attribute(s). An empty collection is returned when no contours
-                are produced.
+                `LineString` features (or `Polygon` features when
+                `polygonize=True`), carrying the source CRS and the elevation
+                attribute(s). They have no CRS when the raster has none. An empty
+                collection is returned when no contours are produced.
 
         Raises:
-            ValueError: Neither or both of ``interval`` / ``fixed_levels`` were
-                given, ``interval`` is non-positive, ``fixed_levels`` is empty,
-                or ``band`` is out of range.
+            ValueError: Neither or both of `interval` / `fixed_levels` were
+                given, `interval` is non-positive, `fixed_levels` is empty,
+                or `band` is out of range.
 
         Examples:
             - Contour a west-to-east elevation ramp at a regular interval and
@@ -1333,7 +1333,8 @@ class _Vector(_Engine["Dataset"]):
                 `values=True` with an explicit `dropna=False` is refused (the value table
                 always drops gaps).
             mask: A `GeoDataFrame` to crop to before converting — honoured on both the values
-                and the geometry-only path. Cells are selected by `touch`. Each keeps its place, and
+                and the geometry-only path. Without a CRS it is read in the CRS of the raster.
+                Cells are selected by `touch`. Each keeps its place, and
                 each column the name of its band. It keeps the type too, unless the band is packed or
                 the column holds a gap.
             touch: With `mask`, take every cell the mask overlaps (`True`, the default), or only
@@ -2249,7 +2250,8 @@ class _Vector(_Engine["Dataset"]):
 
         Returns:
             GeoDataFrame:
-                GeodataFrame containing polygon geomtries for all connected regions.
+                The polygons of all connected regions, with the CRS of the raster. They have no CRS
+                when the raster has none.
 
         Examples:
             - First, we will create a 10*10 dataset full of random integer between 1, and 5.

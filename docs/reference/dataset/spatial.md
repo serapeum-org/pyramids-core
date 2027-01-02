@@ -41,27 +41,33 @@ ds.spatial.crop(basin, all_touched=True)    # every cell that the basin touches
 bounding box. A polygon whose box holds no whole cell raises a `ValueError`.
 
 `NetCDF.crop` and `DatasetCollection.crop` take both. `all_touched=True` cannot be combined with `touch=False`, or with
-a raster mask, which says itself which cells to keep. A `bbox` keeps every cell that it overlaps on a
-raster, and goes by the centres on a cube and a collection, unless `all_touched=True` is given.
+a raster mask, which says itself which cells to keep. A `bbox` keeps every cell that it overlaps, on a raster, a cube
+and a collection alike.
+
+A polygon mask without a CRS is read in the CRS of the raster, as a `bbox` without `epsg` is.
 
 ### What a crop declares
 
 The result declares the value its excluded cells hold, which is not always the source's. A band whose own
-sentinel is storable keeps it. A band whose sentinel cannot be stored — `NaN` on an integer band — has one
-derived against its own data: the first value that fits the dtype and occurs nowhere in the band. A floating
-band always gets `NaN`.
+sentinel is storable keeps it. A band that declares none, or one that it cannot store — `NaN` on an integer
+band — has one derived against its own data: the first value that fits the dtype and occurs nowhere in the cells
+of the crop. Bands of one type share it. A floating band always gets `NaN`. A polygon and a raster mask answer
+the same way, so the cells outside a polygon never read as measurements.
 
-A band that declares *nothing* depends on the mask. A raster mask writes the excluded cells itself, so it
-derives a fill and declares it; a polygon mask lets GDAL fill them, so the source's declaration — none — stands.
-`Int64` and `UInt64` are left alone on the polygon route as well, because `-dstnodata` reaches GDAL as a C
-double that a value beyond `2**53` does not survive.
+A band that uses every such value, such as a byte image that holds all 256, has none to spare. A polygon crop
+then marks the excluded cells with a mask, which `io.read_array(masked=True)` honours, and a raster mask raises
+a `NoDataValueError`. A declared value of `Int64` or `UInt64` beyond `2**53` cannot reach GDAL, which takes it
+as a C double, so the cells outside a polygon are then left as GDAL fills them.
 
-Two consequences worth knowing before you index against a result:
+Three consequences worth knowing before you index against a result:
 
 - the output can be **smaller** than the mask's extent, because rows and columns lying entirely outside it are
-  trimmed once the result declares a sentinel the trim recognises;
-- `crop` raises `NoDataValueError` when a band holds every candidate sentinel and no value is free to mark a
-  cell as absent. It does **not** derive from `ValueError`.
+  trimmed once the result declares a sentinel the trim recognises. Only that border goes: a row or column without
+  data between two parts of the data stays, so every cell keeps its place;
+- a crop with a raster mask raises `NoDataValueError` when a band holds every candidate sentinel and no value
+  is free to mark a cell as absent. It does **not** derive from `ValueError`;
+- finding a free value reads the cells of the crop once more, for a band of whole numbers that declares no
+  no-data value. Declare one to avoid that.
 
 ```python
 from pyramids.dataset import Dataset
@@ -103,6 +109,28 @@ aligned = ds.spatial.to_crs(3857, maintain_alignment=True)  # materialised, same
 
 `to_crs` takes a `method=` resampling name, and `cell_size=` / `bbox=` to fix the output
 grid resolution and extent up front, plus `multithread=` for GDAL's threaded warper.
+
+### The cells that the raster does not reach
+
+A reprojected raster lies tilted inside its new box, so the corners of the box hold no data, and the grid that
+`align` puts a raster on can reach beyond it. Those cells get the no-data value of the raster. A raster that
+declares none gets a value that its data does not use, and the result declares it: `NaN` for floats, and for
+whole numbers a value that no band holds, such as -9999. GDAL would write `0` there, which reads as a
+measurement.
+
+```python
+warped = ds.spatial.to_crs(3035)
+warped.no_data_value                 # (-9999,) for an int16 raster that declared none
+warped.io.read_array(masked=True)    # the corners are masked
+```
+
+Finding that value reads a raster of whole numbers once, so declare a no-data value on it to keep `to_crs`
+lazy. A band that uses every such value, such as a byte image that holds all 256, gets a mask of the empty
+cells instead. They hold `0`, and a masked read, a copy and a saved file honour the mask. An image with an alpha
+band keeps that band, which is `0` in these cells.
+
+A variable of a whole NetCDF store cannot keep a mask, so `nc.to_crs(...)` and `nc.crop(...)` warn in that case.
+Call them on `nc.get_variable(name)` to keep it. A file that `DatasetCollection.to_netcdf` writes has no mask either.
 
 ::: pyramids.dataset.engines._Spatial
     options:

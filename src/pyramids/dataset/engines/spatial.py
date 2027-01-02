@@ -62,6 +62,12 @@ if TYPE_CHECKING:
 
 from pyramids.base._grid import grid_size
 from pyramids.base.georeference import GeoReference
+from pyramids.dataset._mask import (
+    carry_alpha,
+    counted_cells,
+    give_mask,
+    has_alpha,
+)
 from pyramids.dataset.engines._base import _Engine
 from pyramids.dataset.engines._validate import check_all_touched
 from pyramids.dataset.engines._warp import carry_raster_metadata, warp_to_dataset
@@ -84,6 +90,9 @@ _NO_DATA_KEPT = (
 _NO_WHOLE_CELL = (
     "crop produced no valid pixels: no whole cell lies inside the bounding box of the polygon. "
     "Pass touch=True to keep the cells whose centre it holds."
+)
+_MASK_CRS_ASSUMED = (
+    "The mask has no CRS, so its coordinates were read in the CRS of the raster."
 )
 
 
@@ -190,8 +199,8 @@ class _Spatial(_Engine["Dataset"]):
     has no way to hold an absent cell, so the cells a mask excludes need a
     number, and it is not always the source's declared sentinel. See
     :meth:`_crop_fill_values` for how one is derived when the band declares
-    nothing storable, and :meth:`_derived_crop_fills` for why the cutline route
-    answers that question differently from the raster-mask one.
+    nothing storable, and :meth:`_empty_cell_marks` for how `to_crs`, `align` and
+    a crop to a polygon use the same rule.
     """
 
     def _get_crs(self) -> str:
@@ -336,15 +345,15 @@ class _Spatial(_Engine["Dataset"]):
         Args:
             crs (int | str | pyproj.CRS):
                 The target CRS. Accepts any form :meth:`pyproj.CRS.from_user_input`
-                understands: an EPSG reference number (``3857``), an authority string
-                (``"EPSG:3857"``, ``"ESRI:54030"`` for Robinson, ``"ESRI:54009"`` for
-                Mollweide), a bare numeric string (``"3857"``), a WKT or PROJ4 string
-                (``"+proj=ortho +lat_0=39 +lon_0=-9 +datum=WGS84"``), or a
+                understands: an EPSG reference number (`3857`), an authority string
+                (`"EPSG:3857"`, `"ESRI:54030"` for Robinson, `"ESRI:54009"` for
+                Mollweide), a bare numeric string (`"3857"`), a WKT or PROJ4 string
+                (`"+proj=ortho +lat_0=39 +lon_0=-9 +datum=WGS84"`), or a
                 :class:`pyproj.CRS`. Projections without an EPSG code (orthographic,
                 Robinson, Mollweide, polar-stereographic variants) are warped directly
                 against the spatial reference; cells outside the projection domain
                 are filled with the source's nodata value when one is configured, or
-                with GDAL's dtype-default fill value otherwise.
+                with a value that the data does not use otherwise (see the note).
             method (str):
                 Resampling method, case-insensitive. Default is "nearest neighbor". Allowed values: "nearest"
                 (alias "nearest neighbor"), "bilinear", "cubic", "cubic_spline", "lanczos", "average",
@@ -360,30 +369,44 @@ class _Spatial(_Engine["Dataset"]):
                 Default is False.
             cell_size (float | tuple, keyword-only):
                 Optional output pixel size in target-CRS units. A scalar gives square cells; an
-                ``(x_res, y_res)`` pair gives non-square cells. ``None`` (default) lets GDAL pick the
-                output resolution. Not supported together with ``maintain_alignment=True``.
+                `(x_res, y_res)` pair gives non-square cells. `None` (default) lets GDAL pick the
+                output resolution. Not supported together with `maintain_alignment=True`.
             bbox (tuple, keyword-only):
-                Optional ``(min_x, min_y, max_x, max_y)`` output extent in the **target** CRS;
-                ``None`` (default) covers the warped source extent. Not supported together with
-                ``maintain_alignment=True``.
+                Optional `(min_x, min_y, max_x, max_y)` output extent in the **target** CRS;
+                `None` (default) covers the warped source extent. Not supported together with
+                `maintain_alignment=True`.
             multithread (bool, keyword-only):
-                Pass ``multithread=True`` to GDAL's warper. Default ``False``. Ignored on the
-                ``maintain_alignment=True`` path (which does not warp).
+                Pass `multithread=True` to GDAL's warper. Default `False`. Ignored on the
+                `maintain_alignment=True` path (which does not warp).
             to_epsg (int | str | pyproj.CRS, keyword-only):
-                Deprecated alias of ``crs`` (removed in 0.90.0) — ``crs`` is the right name
+                Deprecated alias of `crs` (removed in 0.90.0) — `crs` is the right name
                 since it accepts any CRS form, not just an EPSG code. Passing both raises.
 
         Returns:
             Dataset:
                 A new reprojected Dataset.
 
+        Note:
+            **The cells that the raster does not reach are no-data.** A reprojected
+            raster lies tilted inside its new box, so the corners of the box hold no
+            data. They get the no-data value of the raster. A raster that declares
+            none gets a value that its data does not use, and the result declares
+            it: `NaN` for floats, and for whole numbers a value that no band holds,
+            such as -9999. GDAL would write `0`, which reads as a measurement.
+
+            Finding that value reads a raster of whole numbers once, so declare a
+            no-data value on it to keep the reprojection lazy. A band that uses
+            every such value, such as a byte image that holds all 256, gets a mask
+            of the empty cells instead: they hold `0`, and
+            `io.read_array(masked=True)` leaves them out.
+
         Raises:
             CRSError:
-                ``crs`` cannot be interpreted as a CRS.
+                `crs` cannot be interpreted as a CRS.
             TypeError:
-                ``method`` is not a string.
+                `method` is not a string.
             ValueError:
-                ``method`` is not one of the supported interpolation methods.
+                `method` is not one of the supported interpolation methods.
 
         Examples:
             - Reproject a small 4326 raster to Web Mercator (EPSG:3857). The
@@ -407,8 +430,30 @@ class _Spatial(_Engine["Dataset"]):
               4
 
               ```
+            - A raster over Europe lies tilted in its box in EPSG:3035, so 155 cells of
+              the box hold no data. The raster declares no no-data value, so the result
+              declares one that the data does not use:
+
+              ```python
+              >>> import numpy as np
+              >>> from pyramids.dataset import Dataset, GeoReference
+              >>> europe = Dataset.from_array(
+              ...     np.full((20, 20), 7, dtype="int16"),
+              ...     geo_ref=GeoReference(geo=(-20.0, 2.0, 0.0, 70.0, 0.0, -2.0), epsg=4326),
+              ...     no_data_value=None,
+              ... )
+              >>> warped = europe.spatial.to_crs(3035)
+              >>> int(warped.no_data_value[0])
+              -9999
+              >>> cells = warped.io.read_array(masked=True)
+              >>> int(np.ma.getmaskarray(cells).sum())
+              155
+              >>> float(cells.mean())
+              7.0
+
+              ```
             - Reproject to a non-EPSG CRS via an ESRI authority string
-              (Robinson, ``ESRI:54030``):
+              (Robinson, `ESRI:54030`):
 
               ```python
               >>> import numpy as np
@@ -444,8 +489,8 @@ class _Spatial(_Engine["Dataset"]):
               True
 
               ```
-            - Contrast ``maintain_alignment=False`` (default) with
-              ``maintain_alignment=True``. At 60°N a 4326 → 3857 warp distorts
+            - Contrast `maintain_alignment=False` (default) with
+              `maintain_alignment=True`. At 60°N a 4326 → 3857 warp distorts
               cell sizes substantially, so the default `gdal.Warp` heuristic
               picks a different output shape from the source; the alignment-
               preserving path keeps the source row/column count and absorbs the
@@ -530,6 +575,9 @@ class _Spatial(_Engine["Dataset"]):
             # cell_size may be a scalar (square) or an (x_res, y_res) pair (non-square output).
             x_res, y_res = _resolve_resolution(cell_size)
             _validate_warp_bbox(bbox)
+            # The raster lies tilted in its new box, so the corners hold no data. They get
+            # a value that is declared, or a mask, and not GDAL's `0`.
+            fills, masked = self._empty_cell_marks()
             # format="VRT" + warp_to_dataset's default access="read_only"/pin=True give a lazy,
             # pinned reprojected view.
             dst_obj = warp_to_dataset(
@@ -542,9 +590,14 @@ class _Spatial(_Engine["Dataset"]):
                     yRes=y_res,
                     outputBounds=bbox,
                     multithread=multithread,
+                    dstNodata=self._warp_nodata(fills),
+                    dstAlpha=masked,
                 ),
                 error_message="GDAL could not reproject the dataset.",
+                alpha_is_mask=masked,
             )
+            if fills is not None:
+                self._declare_fills(dst_obj, fills)
 
         return dst_obj
 
@@ -899,6 +952,9 @@ class _Spatial(_Engine["Dataset"]):
         )
         dtype = self._ds.gdal_dtype[0]
         bands = self._ds.band_count
+        flags = self._ds.raster.GetRasterBand(1).GetMaskFlags()
+        # A band without a value to spare has its empty cells in a mask.
+        masked = flags == gdal.GMF_PER_DATASET and set(self._ds.no_data_value) == {None}
 
         dst_obj = self._ds.__class__._build_dataset(
             cols,
@@ -907,8 +963,9 @@ class _Spatial(_Engine["Dataset"]):
             dtype,
             new_geo,
             wkt,
-            self._ds.no_data_value,
+            None if masked else self._ds.no_data_value,
         )
+        carry_alpha(self._ds.raster, dst_obj.raster)
         gdal.ReprojectImage(
             self._ds.raster,
             dst_obj.raster,
@@ -916,6 +973,10 @@ class _Spatial(_Engine["Dataset"]):
             wkt,
             resampling_method,
         )
+        if masked:
+            self._mask_the_empty_cells(
+                self._ds.raster, dst_obj.raster, wkt, wkt, resampling_method
+            )
         # `ReprojectImage` moves the stored counts onto the new grid and `_build_dataset`
         # made the destination at the source's own type, so this is a byte-copy and has
         # to hand the recipe on with them. Without it a packed raster comes out of
@@ -1146,6 +1207,9 @@ class _Spatial(_Engine["Dataset"]):
             column_rotation,
             np.sign(src_gt[-1]) * y_spacing,
         )
+        # The new grid starts out filled with the value that marks its empty cells, and the
+        # warp leaves it in the cells that the raster does not reach.
+        fills, masked = self._empty_cell_marks()
         dst_obj = self._ds.__class__._build_dataset(
             cols,
             rows,
@@ -1153,8 +1217,9 @@ class _Spatial(_Engine["Dataset"]):
             dtype,
             new_geo,
             dst_sr.ExportToWkt(),
-            self._ds.no_data_value,
+            None if masked else (fills or self._ds.no_data_value),
         )
+        carry_alpha(self._ds.raster, dst_obj.raster)
         gdal.ReprojectImage(
             self._ds.raster,
             dst_obj.raster,
@@ -1162,6 +1227,10 @@ class _Spatial(_Engine["Dataset"]):
             dst_sr.ExportToWkt(),
             method,
         )
+        if masked:
+            self._mask_the_empty_cells(
+                self._ds.raster, dst_obj.raster, src_wkt, dst_wkt, method
+            )
         # `ReprojectImage` moves the stored counts onto the new grid and `_build_dataset`
         # made the destination at the source's own type, so this is a byte-copy and has
         # to hand the recipe on with them. Without it a packed raster comes out of
@@ -1272,7 +1341,9 @@ class _Spatial(_Engine["Dataset"]):
                     "the other raster coordinate system"
                 )
 
-    def _crop_fill_values(self) -> list:
+    def _crop_fill_values(
+        self, looked_in: Dataset | None = None, *, for_a_warp: bool = False
+    ) -> list:
         """The value each band writes into the cells a mask excludes.
 
         Cropping asks a different question from "what sentinel does this band
@@ -1305,8 +1376,20 @@ class _Spatial(_Engine["Dataset"]):
         answer is that sentinel, and the data is never read. Nor is a floating
         band, whose answer is always `NaN`. A band that needs a derived fill is
         asked for its range first, which GDAL streams; only when every
-        candidate falls *inside* that range does the band have to be read, and
-        then only that band.
+        candidate falls *inside* that range do the bands that need one have to
+        be read, one at a time.
+
+        Bands of one type that need a derived value get the same one, free in all
+        of them. A NetCDF variable keeps one no-data value for all of its bands,
+        and so does a GeoTIFF, so a value of its own for each band would not
+        survive either.
+
+        Args:
+            looked_in: A view of the part of the raster that the result is made from,
+                with the same bands. A derived value has to be free there only. The
+                whole raster when `None`.
+            for_a_warp: Whether GDAL writes the values, and not numpy. They reach a
+                warp as a C double, so a derived value has to survive one.
 
         Returns:
             list: One fill value per band, each storable in that band's dtype.
@@ -1316,14 +1399,14 @@ class _Spatial(_Engine["Dataset"]):
                 is free to mark its absent cells with.
         """
         declared = self._ds.no_data_value
-        fills = []
-        for band in range(self._ds.band_count):
-            dtype = np.dtype(self._ds.numpy_dtype[band])
-            value = declared[band]
-            if fits_dtype(value, dtype):
-                fills.append(self._ds.numpy_dtype[band](value))
-                continue
-            if np.issubdtype(dtype, np.floating):
+        source = self._ds if looked_in is None else looked_in
+        kinds = [np.dtype(kind) for kind in self._ds.numpy_dtype]
+        fills: list[Any] = [None] * self._ds.band_count
+        undecided: dict[np.dtype, list[int]] = {}
+        for band, (value, kind) in enumerate(zip(declared, kinds)):
+            if fits_dtype(value, kind):
+                fills[band] = value
+            elif np.issubdtype(kind, np.floating):
                 # `NaN`, always, and without asking whether the band already
                 # holds one. A cell the crop excludes and a cell that was
                 # already `NaN` are both "no measurement", so a band carrying
@@ -1332,47 +1415,98 @@ class _Spatial(_Engine["Dataset"]):
                 # pre-existing gaps into data. `_Analysis._resolve_no_data`
                 # settles the floating case the same way, and it is what this
                 # path wrote before the fill was derived at all.
-                fills.append(self._ds.numpy_dtype[band](np.nan))
-                continue
-            fill = self._fill_outside_the_band_range(band, dtype)
+                fills[band] = np.nan
+            else:
+                undecided.setdefault(kind, []).append(band)
+        for kind, bands in undecided.items():
+            # One value for the bands of one type. A NetCDF variable has one no-data
+            # value for all of its bands, and so has a GeoTIFF.
+            fill = self._free_in_all(bands, kind, source, for_a_warp)
             if fill is None:
-                # Every candidate lies inside the band's range, so which cells
-                # actually hold them can only be answered by looking.
-                # `unpack=False`: the sentinel has to fit the stored dtype and be
-                # free of the stored values, which is what gets written.
-                fill = free_no_data(
-                    dtype, [], self._ds.io.read_array(band=band, unpack=False)
-                )
-            if fill is None:
+                numbers = ", ".join(str(band + 1) for band in bands)
                 raise NoDataValueError(
-                    f"band {band + 1} is a {dtype.name} raster holding every "
-                    "candidate sentinel, so no value is free to mark a cell as "
-                    "absent; declare a no-data value the band does not use "
-                    "before cropping, or store it in a wider dtype"
+                    f"every candidate sentinel is in use in band {numbers} of this "
+                    f"{kind.name} raster, so no value is free to mark a cell as "
+                    "absent; declare a no-data value the data does not use before "
+                    "cropping, or store it in a wider dtype"
                 )
-            # As a scalar of the band's own dtype, so a derived fill and a
-            # declared one are the same kind of thing to every consumer.
-            # `free_no_data` answers in Python scalars whichever branch it
-            # takes, so every fill needs this and not just some.
-            fills.append(self._ds.numpy_dtype[band](fill))
-        return fills
+            for band in bands:
+                fills[band] = fill
+        # As a scalar of the band's own dtype, so a derived fill and a
+        # declared one are the same kind of thing to every consumer.
+        return [self._ds.numpy_dtype[band](fill) for band, fill in enumerate(fills)]
 
-    def _fill_outside_the_band_range(self, band: int, dtype: np.dtype) -> Any:
-        """The first candidate sentinel the band's own range cannot contain.
+    def _free_in_all(
+        self, bands: list[int], kind: np.dtype, source: Dataset, for_a_warp: bool
+    ) -> Any:
+        """The first candidate sentinel that none of several bands holds.
+
+        The range of the bands answers first (:meth:`_band_range`): a value below
+        every minimum or above every maximum occurs in none of them, and GDAL
+        streams that. The `uint8` DEM whose values stop at 7 gets its `255`
+        here, and never reads. Only when every candidate lies inside the range,
+        or a mask keeps GDAL from seeing all of a band, are the bands read, one
+        at a time.
+
+        Args:
+            bands: Zero-based indices of the bands, which are all of type `kind`.
+            kind: Their numpy dtype.
+            source: The raster, or the part of it, to look in.
+            for_a_warp: See :meth:`_crop_fill_values`.
+
+        Returns:
+            Any: The value, or `None` when the bands use every value that could serve.
+        """
+        candidates = no_data_candidates(kind)
+        barred = [
+            candidate
+            for candidate in candidates
+            if for_a_warp and not _survives_a_c_double(candidate)
+        ]
+        ranges = [self._band_range(band, source) for band in bands]
+        limits = [limit for limit in ranges if limit is not None]
+        fill = None
+        if len(limits) == len(bands):
+            fill = next(
+                (
+                    candidate
+                    for candidate in candidates
+                    if candidate not in barred
+                    and all(not low <= candidate <= high for low, high in limits)
+                ),
+                None,
+            )
+        if fill is None:
+            # Which cells hold the candidates can only be answered by looking.
+            # `unpack=False`: the sentinel has to fit the stored dtype and be
+            # free of the stored values, which is what gets written. The values
+            # that a warp cannot carry count as held.
+            held = [
+                np.unique(source.io.read_array(band=band, unpack=False))
+                for band in bands
+            ]
+            fill = free_no_data(
+                kind, [], np.concatenate([*held, np.array(barred, dtype=kind)])
+            )
+        return fill
+
+    def _band_range(
+        self, band: int, looked_in: Dataset | None = None
+    ) -> tuple[float, float] | None:
+        """The least and the greatest value of a band, when GDAL sees all of its cells.
 
         A value below the band's minimum or above its maximum occurs nowhere in
         it, and GDAL answers that from the band itself -- streaming it block by
         block in C, with no Python array of the whole thing and no widening of
-        every cell to 8 bytes. The `uint8` DEM whose values stop at 7 gets its
-        `255` here, and never reads.
+        every cell to 8 bytes.
 
         That equivalence holds only while GDAL and pyramids are looking at the
         same cells. `ComputeRasterMinMax` skips whatever the band's mask marks
         invalid, and `Dataset.io.read_array` ignores masks entirely, so on a
         mask-banded or alpha-banded raster GDAL's range omits values the band
         genuinely holds -- and the fill derived from it would be one of them,
-        which is the defect this whole path exists to avoid. The shortcut is
-        therefore taken only when the mask says every cell counts. A band with
+        which is the defect this whole path exists to avoid. The range is
+        therefore given only when the mask says every cell counts. A band with
         an unstorable sentinel reports exactly that, since GDAL cannot register
         a `NaN` no-data on an integer band, so the case this was written for
         keeps its fast path.
@@ -1383,93 +1517,175 @@ class _Spatial(_Engine["Dataset"]):
         undone it for exactly the large rasters it was written to protect.
 
         Args:
-            band: Zero-based index of the band to resolve.
-            dtype: That band's numpy dtype.
+            band: Zero-based index of the band.
+            looked_in: The raster whose band is asked, when it is a part of this
+                one. See :meth:`_crop_fill_values`.
 
         Returns:
-            Any: The first storable candidate outside the band's range, or
-            `None` when the range cannot be trusted (a mask or alpha band) or
-            contains every candidate. In both the caller falls back to reading.
+            tuple[float, float] | None: `(minimum, maximum)`, or `None` when the
+            range cannot be trusted (a mask or alpha band) or GDAL finds none.
+            The caller then reads, which raises for a band that cannot be read.
+        """
+        source = self._ds if looked_in is None else looked_in
+        raster_band = source.raster.GetRasterBand(band + 1)
+        limits = None
+        # A mask or alpha band hides cells from GDAL that `read_array`
+        # returns, so its range is not an answer about this band.
+        if raster_band.GetMaskFlags() == gdal.GMF_ALL_VALID:
+            try:
+                minimum, maximum = raster_band.ComputeRasterMinMax(False)
+                limits = (minimum, maximum)
+            except RuntimeError:
+                # "No valid pixels": a 64-bit value that no C double holds marks cells
+                # of a warped band that says that all of its cells count.
+                limits = None
+        return limits
+
+    def _empty_cell_fills(self, window: Bbox | None = None) -> list | None:
+        """The value that a warp writes into the cells it leaves without data, for each band.
+
+        A warp seldom fills its box. A reprojected raster lies tilted inside it, and a crop
+        leaves out what is outside the polygon. GDAL writes `0` into those cells, which reads
+        as a measurement and is declared nowhere (#2171). So they get the no-data value of
+        their band, and a band that declares none that it can store gets a value that it
+        does not use, as in a crop with a raster mask (:meth:`_crop_fill_values`). The caller
+        hands the values to the warp and declares them on the result.
+
+        `None` leaves the warp alone. That is right when every band declares a value that it
+        can store, because GDAL passes such a value on itself. `int64` and `uint64` are the
+        exception: GDAL reports no no-data value for a warped band of these types, so they
+        get their own value back (#2174). `None` is also the answer for a declared value
+        beyond 2**53. It does not survive the C double that `-dstnodata` is parsed into, so
+        the empty cells of such a band stay as GDAL fills them, and undeclared. And an image
+        with an alpha band gets `None`: GDAL carries the alpha band over, and it is `0` in
+        the cells that the warp leaves empty.
+
+        Args:
+            window: The bounds that the warp reads, when that is not the whole raster. A
+                value has to be free there only. See :meth:`_part_within`.
+
+        Returns:
+            list | None: One value for each band, or `None` when none is needed.
 
         Raises:
-            RuntimeError: GDAL could not read the band to compute its range.
-        """
-        raster_band = self._ds.raster.GetRasterBand(band + 1)
-        if raster_band.GetMaskFlags() != gdal.GMF_ALL_VALID:
-            # A mask or alpha band hides cells from GDAL that `read_array`
-            # returns, so its range is not an answer about this band.
-            return None
-        # No `try` around this. The one failure worth answering quietly -- a
-        # band with no valid cells to sample -- cannot happen past the mask
-        # check above, which only lets through bands where every cell is
-        # valid. What is left is an I/O failure on a remote source, a corrupt
-        # block or a driver refusal, and turning one of those into a silent
-        # full materialisation would lose the streaming behaviour for a reason
-        # nobody sees.
-        minimum, maximum = raster_band.ComputeRasterMinMax(False)
-        return next(
-            (
-                candidate
-                for candidate in no_data_candidates(dtype)
-                if not minimum <= candidate <= maximum
-            ),
-            None,
-        )
-
-    def _derived_crop_fills(self) -> list | None:
-        """The per-band fill, but only when the declared sentinel cannot serve.
-
-        `None` means the warp is left exactly as it was, and it covers two
-        cases. A band declaring something storable needs nothing: GDAL's own
-        source-to-destination no-data propagation already does the right thing.
-        A band declaring *nothing* is left alone too, and that is where this
-        path parts company with the raster-mask one.
-
-        The difference is what each path is forced to decide.
-        :meth:`_crop_fill_values` writes the excluded cells itself, into a
-        numpy array that has no way to hold "absent", so it must put a number
-        there -- and having written one it declares it, because the alternative
-        is cells that read back as measurements. Here GDAL fills them, so
-        nothing forces the question, and the conservative answer is to leave
-        the source's own declaration alone.
-
-        What this is *not* is a guard for the netCDF fan-out. The fan-out
-        rebuilds a variable from whatever the crop declares
-        (`NetCDFBase._storable_no_data`), and it reads that from both paths alike
-        -- so a raster-mask crop of a variable whose file declares no no-data
-        already hands it a derived sentinel. Whether the two paths should be
-        made to agree, in which direction, is a question about that contract
-        rather than about this function; `tests/netcdf` pins what each does
-        today.
-
-        A mixed raster -- one band unstorable, another undeclared -- is left
-        alone as well, `-dstnodata` taking one value per band with no spelling
-        for "none".
-
-        Returns:
-            list | None: One fill per band, or `None` when none is needed.
+            NoDataValueError: A band uses every value that could mark its empty cells.
         """
         declared = self._ds.no_data_value
-        # Asked of the *declaration*, not of the resolved fills:
-        # `_crop_fill_values` derives for an undeclared band too, so a check on
-        # what it returns can never see one and a mixed raster would have been
-        # stamped after all.
-        undeclared = any(declared[band] is None for band in range(self._ds.band_count))
-        needed = not undeclared and any(
-            not fits_dtype(declared[band], np.dtype(self._ds.numpy_dtype[band]))
-            for band in range(self._ds.band_count)
-        )
-        fills = self._crop_fill_values() if needed else None
-        if fills is not None and not all(_survives_a_c_double(f) for f in fills):
-            # `-dstnodata` is text GDAL parses into a C double, and a 64-bit
-            # integer beyond 2**53 does not survive that: a `uint64` band's
-            # maximum arrives rounded to 2**63, which GDAL says out loud and
-            # then writes into the pixels. Declaring the value we asked for
-            # would describe cells that hold something else, so the warp is
-            # left alone instead -- an undeclared border, as before this
-            # branch, rather than a declaration that lies.
-            fills = None
+        kinds = [np.dtype(kind) for kind in self._ds.numpy_dtype]
+        stated = self._states_its_no_data()
+        wide = any(kind.kind in "iu" and kind.itemsize == 8 for kind in kinds)
+        fills = None
+        if (stated and wide) or not (stated or has_alpha(self._ds.raster)):
+            # Only whole numbers without a value are looked through, and only in the window.
+            searched = any(
+                np.issubdtype(kind, np.integer) and not fits_dtype(value, kind)
+                for value, kind in zip(declared, kinds)
+            )
+            part = self._part_within(window) if searched else None
+            fills = self._crop_fill_values(part, for_a_warp=True)
+            if not all(_survives_a_c_double(fill) for fill in fills):
+                fills = None
         return fills
+
+    def _states_its_no_data(self) -> bool:
+        """Whether every band declares a no-data value that it can store."""
+        return all(
+            fits_dtype(value, np.dtype(kind))
+            for value, kind in zip(self._ds.no_data_value, self._ds.numpy_dtype)
+        )
+
+    def _empty_cell_marks(self, window: Bbox | None = None) -> tuple[list | None, bool]:
+        """How a warp marks the cells that it leaves without data: by a value, or by a mask.
+
+        A byte image can use all 256 values, and then none is free to mark a cell. A mask
+        needs no value, so it marks the cells of such a raster instead, as in
+        :func:`pyramids.dataset.merge.merge_rasters`. The bands share one mask, so a raster
+        of which another band declares a value gets none: it is left to GDAL, which passes
+        that value on.
+
+        Args:
+            window: See :meth:`_empty_cell_fills`.
+
+        Returns:
+            tuple[list | None, bool]: The values of :meth:`_empty_cell_fills`, and whether a
+            mask has to mark the cells because a band has no value to spare.
+        """
+        fills, masked = None, False
+        try:
+            fills = self._empty_cell_fills(window)
+        except NoDataValueError:
+            masked = not any(
+                fits_dtype(value, np.dtype(kind))
+                for value, kind in zip(self._ds.no_data_value, self._ds.numpy_dtype)
+            )
+        return fills, masked
+
+    def _part_within(self, window: Bbox | None) -> Dataset | None:
+        """The cells of the raster that a crop to `window` reads, in memory.
+
+        A value that marks the cells outside a polygon has to be free in the crop only.
+        Looking for it there reads the crop, and not the whole of a raster that may be large
+        or far away. The cells are read and not viewed: GDAL cannot open a view of a warp of
+        a raster in memory, which is what `to_crs` gives.
+
+        Args:
+            window: `(west, south, east, north)` in the CRS of the raster, or `None`.
+
+        Returns:
+            Dataset | None: The cells that overlap `window`. `None` stands for the whole
+            raster: there is no window, it misses the raster, or the grid is not north-up.
+        """
+        part = None
+        geotransform = self._ds.raster.GetGeoTransform()
+        if window is not None and GeoTransform(*geotransform).is_north_up:
+            cells = Window.from_bounds(window, geotransform).crop(
+                rows=self._ds.rows, cols=self._ds.columns
+            )
+            if cells is not None:
+                stored = self._ds.io.read_array(
+                    window=list(cells.to_read_args()), unpack=False, squeeze=True
+                )
+                part = _Spatial._base_dataset_class(self._ds.__class__).from_array(
+                    stored,
+                    geo_ref=GeoReference(geo=cells.transform(geotransform), epsg=None),
+                    no_data_value=None,
+                )
+        return part
+
+    @staticmethod
+    def _mask_the_empty_cells(
+        source: gdal.Dataset,
+        target: gdal.Dataset,
+        source_crs: str,
+        target_crs: str,
+        method: int,
+    ) -> None:
+        """Give a reprojected raster a mask of the cells that its source did not reach.
+
+        The cells of the source that count are warped onto the grid of `target` by the same
+        method as the values were, so the mask says where that warp wrote a value.
+
+        Args:
+            source: The raster that was reprojected. Its own mask is taken along.
+            target: The result of :func:`gdal.ReprojectImage`, which gets the mask.
+            source_crs: The CRS that the values were warped from, as WKT.
+            target_crs: The CRS that they were warped to, as WKT.
+            method: The resampling method of that warp.
+        """
+        memory = gdal.GetDriverByName("MEM")
+        counted = memory.Create(
+            "", source.RasterXSize, source.RasterYSize, 1, gdal.GDT_Byte
+        )
+        counted.SetGeoTransform(source.GetGeoTransform())
+        counted.GetRasterBand(1).WriteArray(
+            source.GetRasterBand(1).GetMaskBand().ReadAsArray()
+        )
+        reached = memory.Create(
+            "", target.RasterXSize, target.RasterYSize, 1, gdal.GDT_Byte
+        )
+        reached.SetGeoTransform(target.GetGeoTransform())
+        gdal.ReprojectImage(counted, reached, source_crs, target_crs, method)
+        give_mask(target, reached.ReadAsArray() > 0)
 
     @staticmethod
     def _declare_fills(dst_obj: Any, fills: list) -> None:
@@ -1493,10 +1709,12 @@ class _Spatial(_Engine["Dataset"]):
                 band.SetNoDataValueAsUInt64(int(fill))
             else:
                 band.SetNoDataValue(float(fill))
+            # GDAL answers `GetMaskFlags` as before the value until the mask is asked for.
+            band.GetMaskBand()
             dst_obj._no_data_value[index] = fill
 
     @staticmethod
-    def _warp_nodata(fills: list) -> str:
+    def _warp_nodata(fills: list | None) -> str | None:
         """Render per-band fills for `gdal.WarpOptions(dstNodata=...)`.
 
         The binding stringifies whatever it is given, so a Python list would
@@ -1510,19 +1728,19 @@ class _Spatial(_Engine["Dataset"]):
         faithfully would not have saved it.
 
         Args:
-            fills: One fill value per band.
+            fills: One fill value per band, or `None` for a warp that gets none.
 
         Returns:
-            str: The `-dstnodata` argument.
+            str | None: The `-dstnodata` argument, or `None` to leave it out.
         """
         rendered = []
-        for fill in fills:
+        for fill in fills or ():
             if np.issubdtype(np.asarray(fill).dtype, np.integer):
                 rendered.append(str(int(fill)))
             else:
                 value = float(fill)
                 rendered.append("nan" if np.isnan(value) else repr(value))
-        return " ".join(rendered)
+        return " ".join(rendered) or None
 
     def _apply_mask_nodata(
         self,
@@ -1876,6 +2094,9 @@ class _Spatial(_Engine["Dataset"]):
             Dataset: A new aligned Dataset.
 
         Note:
+            - **The cells of the template that the raster does not reach are no-data.** They hold the no-data
+              value of the raster. A raster that declares none gets a value that its data does not use, or a
+              mask when it has none to spare, as in :meth:`Spatial.to_crs`. The result declares that value.
             - **`method` is keyword-only.** Pass it by name (`align(template, method="bilinear")`), matching
               :meth:`DatasetCollection.align`. This deliberately differs from :meth:`Spatial.to_crs` /
               :meth:`Spatial.resample`, which accept `method` positionally — a bare positional resampling name
@@ -2021,6 +2242,20 @@ class _Spatial(_Engine["Dataset"]):
         # warp the data through an identity transform.
         if not crs_equal(own_crs, target_crs):
             reprojected_raster_b = self.to_crs(target_crs, method=method)  # type: ignore[assignment]
+        # The target grid can reach beyond the raster. Those cells get the value that marks
+        # the empty cells of the raster, which a reprojection above has declared already.
+        marks: Sequence[Any] = self._ds.no_data_value
+        masked = False
+        if not self._states_its_no_data():
+            fills, masked = reprojected_raster_b.spatial._empty_cell_marks()
+            marks = fills or reprojected_raster_b.no_data_value
+            target_kind = np.dtype(src.numpy_dtype[0])
+            if None not in marks and not all(
+                fits_dtype(mark, target_kind) for mark in marks
+            ):
+                # The result has the type of the reference, which cannot hold this value.
+                # One that the raster declares itself is cast to that type, as it always was.
+                masked = True
         dst_obj = self._ds.__class__._build_dataset(
             src.columns,
             src.rows,
@@ -2028,8 +2263,9 @@ class _Spatial(_Engine["Dataset"]):
             src.gdal_dtype[0],
             src.geotransform,
             src.crs,
-            self._ds.no_data_value,
+            None if masked else marks,
         )
+        carry_alpha(reprojected_raster_b.raster, dst_obj.raster)
         # resample the reprojected_RasterB onto the freshly built target grid using the requested algorithm
         gdal.ReprojectImage(
             reprojected_raster_b.raster,
@@ -2038,6 +2274,14 @@ class _Spatial(_Engine["Dataset"]):
             src.crs,
             resample_alg,
         )
+        if masked:
+            self._mask_the_empty_cells(
+                reprojected_raster_b.raster,
+                dst_obj.raster,
+                src.crs,
+                src.crs,
+                resample_alg,
+            )
         # ReprojectImage moves only pixels onto the freshly built grid, so the
         # output would otherwise lose the class legend, RAT, and band/dataset
         # metadata. Carry them over from the (possibly reprojected) source (#1029).
@@ -2074,7 +2318,14 @@ class _Spatial(_Engine["Dataset"]):
             # first align the mask with the src raster
             mask = cast("Dataset", mask).spatial.align(self._ds)
         # crop the src raster with the aligned mask
-        dst_obj = self._crop_aligned(mask)
+        dst_obj = self._crop_aligned(self._with_declared_gaps(cast("Dataset", mask)))
+        counted = counted_cells(self._ds.raster)
+        if counted is not None and not self._states_its_no_data():
+            # The cells were copied without the mask that hides some of them.
+            for index, empty in enumerate(dst_obj.no_data_value):
+                band = dst_obj.raster.GetRasterBand(index + 1)
+                cells = band.ReadAsArray()
+                band.WriteArray(np.where(counted, cells, empty).astype(cells.dtype))
 
         # Hand the trim the *base* Dataset, not the subclass. `_crop_aligned` builds its result as
         # `self._ds.__class__(...)`, so on a NetCDFBase receiver it is a NetCDFBase — and
@@ -2087,6 +2338,34 @@ class _Spatial(_Engine["Dataset"]):
             _Spatial._as_base_dataset(dst_obj)
         )
         return dst_obj
+
+    @staticmethod
+    def _with_declared_gaps(mask: Dataset) -> Dataset:
+        """A raster mask whose gaps a no-data value marks.
+
+        :meth:`align` marks the cells that a raster does not reach by a mask when it has no
+        value for them, and a crop looks for the gaps of its mask by value.
+
+        Args:
+            mask: The mask, on the grid of the raster that is cropped.
+
+        Returns:
+            Dataset: `mask`, or the cells of its own mask as a raster that declares `0` when
+            it declares no value itself.
+        """
+        counted = counted_cells(mask.raster)
+        if counted is not None and mask.no_data_value[0] is None:
+            mask = mask.__class__._build_dataset(
+                mask.columns,
+                mask.rows,
+                1,
+                gdal.GDT_Byte,
+                mask.geotransform,
+                mask.crs,
+                0,
+                array=counted.astype("uint8"),
+            )
+        return mask
 
     @staticmethod
     def _base_dataset_class(source: type) -> type[Dataset]:
@@ -2223,8 +2502,7 @@ class _Spatial(_Engine["Dataset"]):
 
         Args:
             src: The raster being cropped.
-            feature: The cutline, in the CRS of `src`. One without a CRS is taken as lon/lat
-                when `src` has a CRS, as GDAL takes it.
+            feature: The cutline, in the CRS of `src`.
 
         Returns:
             Bbox | None:
@@ -2235,8 +2513,6 @@ class _Spatial(_Engine["Dataset"]):
             ValueError: No whole cell lies inside the box.
         """
         bounds: Bbox | None = None
-        if src.crs and feature.crs is None:
-            feature = _Spatial._cutline_in_source_crs(src, feature.set_crs("OGC:CRS84"))
         west, south, east, north = (float(v) for v in feature.total_bounds)
         grid = GeoTransform(*src.raster.GetGeoTransform())
         has_area = math.isfinite(west + south + east + north) and west < east
@@ -2336,15 +2612,22 @@ class _Spatial(_Engine["Dataset"]):
         cutline's own units, so the density follows the raster's resolution instead of
         a fixed division of the envelope.
 
+        A cutline without a CRS is in the CRS of the raster, as a `bbox` without `epsg` is.
+        GDAL would take its coordinates for longitude and latitude, because the cutline
+        reaches it as GeoJSON. On a raster in metres that stopped at an "Invalid latitude",
+        or looked for the cells in another place (#2177).
+
         Args:
             src: The raster being cropped.
-            feature: The cutline, in any CRS.
+            feature: The cutline, in any CRS or without one.
 
         Returns:
             FeatureCollection: The cutline in `src`'s CRS, or `feature` unchanged when
-            either side has no CRS or they already agree.
+            `src` has no CRS or they already agree.
         """
         source_crs = src.crs
+        if source_crs and feature.crs is None:
+            feature = feature.set_crs(crs_from_user_input(source_crs))
         result = feature
         needs_reprojection = (
             bool(source_crs)
@@ -2381,7 +2664,7 @@ class _Spatial(_Engine["Dataset"]):
         keeps the same cells; only a user-supplied polygon `mask=` keeps GDAL's
         centre-containment default. The windowed read is passed through the same
         :meth:`_correct_wrap_cutline_error` trim, so an all-no-data crop raises the
-        same "no valid pixels" error and interior all-no-data rows/cols drop the
+        same "no valid pixels" error and an all-no-data border is cut off the
         same way.
 
         Eligibility (returns `None` to fall back to the warp path otherwise):
@@ -2445,6 +2728,8 @@ class _Spatial(_Engine["Dataset"]):
                 # terms through instead of writing zeros, so it stays correct
                 # by construction rather than by the gate above.
                 new_gt = window.transform(self._ds.raster.GetGeoTransform())
+                counted = counted_cells(self._ds.raster, window)
+                undeclared = set(self._ds.no_data_value) == {None}
                 # Rebuild on the base Dataset class (never a subclass like NetCDFBase), whose
                 # from_array has the plain array->raster behaviour this path needs.
                 base_cls = _Spatial._base_dataset_class(self._ds.__class__)
@@ -2452,16 +2737,23 @@ class _Spatial(_Engine["Dataset"]):
                     "Dataset",
                     base_cls.from_array(
                         array,
-                        no_data_value=self._ds.no_data_value,
+                        no_data_value=(
+                            None
+                            if counted is not None and undeclared
+                            else self._ds.no_data_value
+                        ),
                         geo_ref=GeoReference(geo=new_gt),
                     ),
                 )
+                if counted is not None:
+                    give_mask(dst.raster, counted)
+                carry_alpha(self._ds.raster, dst.raster)
                 # Preserve the source CRS from its WKT so _correct_wrap_cutline_error
                 # carries it onto the trimmed result (a custom CRS with no EPSG survives).
                 dst.crs = source_crs
                 carry_packing(self._ds.raster, dst.raster)
-                # Same trim the warp path applies with touch=True: drop all-no-data
-                # rows/cols and raise "no valid pixels" when the whole window is
+                # Same trim the warp path applies with touch=True: cut the all-no-data
+                # border off and raise "no valid pixels" when the whole window is
                 # no-data. The read above covered only the AOI, so this stays off the
                 # full source.
                 result = _Spatial._correct_wrap_cutline_error(dst)
@@ -2491,8 +2783,8 @@ class _Spatial(_Engine["Dataset"]):
                 rotated-grid fallback matches the windowed fast path's overlap semantics, and by
                 `all_touched=True`. Defaults to False, GDAL's own rule. Ignored when `touch` is False.
             for_rows (bool):
-                Crop for a table, which drops the gaps itself. The result is not trimmed, because that moves the
-                cells behind an empty row or column. When a band declares no no-data value, all bands become `float64`
+                Crop for a table, which drops the gaps itself, so the result is not trimmed. When a band declares
+                no no-data value, all bands become `float64`
                 with `NaN` outside. When the polygon holds no centre the result is all gaps, where the crop otherwise
                 raises. Needs `touch=True`.
 
@@ -2502,7 +2794,8 @@ class _Spatial(_Engine["Dataset"]):
 
         Raises:
             TypeError: `feature` is not a vector.
-            ValueError: No cell that the polygon keeps holds data, or no whole cell fits in its bounding box.
+            ValueError: No cell that the polygon keeps holds data, or no whole cell fits in its bounding box. It
+                says so when the polygon has no CRS and was read in that of the raster.
         """
         if isinstance(feature, GeoDataFrame):
             feature = FeatureCollection(feature)
@@ -2524,6 +2817,38 @@ class _Spatial(_Engine["Dataset"]):
                 feature, touch, cutline_all_touched, for_rows
             )
 
+        assumed = feature.crs is None and bool(self._ds.crs)
+        feature = self._cutline_in_source_crs(self._ds, feature)
+        try:
+            cropped = self._cut_along(feature, touch, cutline_all_touched, for_rows)
+        except ValueError as error:
+            if not assumed:
+                raise
+            # In degrees, say: such a mask worked on a raster in metres by GDAL's guess.
+            raise type(error)(f"{error} {_MASK_CRS_ASSUMED}") from error
+        return cropped
+
+    def _cut_along(
+        self,
+        feature: FeatureCollection,
+        touch: bool,
+        cutline_all_touched: bool,
+        for_rows: bool,
+    ) -> Dataset:
+        """Warp the raster along a cutline that is in its own CRS.
+
+        Args:
+            feature: The cutline, as :meth:`_cutline_in_source_crs` gives it.
+            touch: See :meth:`_crop_with_polygon_warp`, as for the other two.
+            cutline_all_touched: Whether the polygon keeps the cells that it only touches.
+            for_rows: Whether the crop is made for a table.
+
+        Returns:
+            Dataset: Cropped dataset.
+
+        Raises:
+            ValueError: No cell that the polygon keeps holds data, or no whole cell fits in its bounding box.
+        """
         # gdal.Warp's cutlineDSName needs a *path*; stage the vector in
         # /vsimem/ through the internal OGR bridge. The path is unlinked
         # automatically when the with-block exits.
@@ -2541,18 +2866,16 @@ class _Spatial(_Engine["Dataset"]):
         # warp to the cutline's own window first: the trimmed result is identical
         # because every non-no-data cell lives inside that window, but the read shrinks
         # from the source to the crop. With touch=False the window is the crop itself.
-        feature = self._cutline_in_source_crs(self._ds, feature)
         find_window = self._cutline_window_bounds if touch else self._whole_cells_bounds
         window = find_window(self._ds, feature)
-        fills, kind = self._marks_outside(for_rows)
+        fills, kind, masked = self._marks_outside(for_rows, window)
         # Pin the resolution to the source's own so the windowed warp is a pixel-exact
         # subset and cannot resample; only needed when a window is set.
         gt = self._ds.raster.GetGeoTransform() if window else None
         with _feature_ogr.as_vsimem_path(feature) as cutline_path:
-            warp_options = gdal.WarpOptions(
-                format="VRT",
-                cropToCutline=not touch and window is None,
-                cutlineDSName=cutline_path,
+            cut: dict[str, Any] = {
+                "cropToCutline": not touch and window is None,
+                "cutlineDSName": cutline_path,
                 # State the cutline's CRS rather than letting GDAL read it back from
                 # the staged file. The cutline is staged as GeoJSON, which can name a
                 # CRS only as an OGC URN, so a CRS with no authority code -- an
@@ -2560,18 +2883,23 @@ class _Spatial(_Engine["Dataset"]):
                 # database -- is written with no CRS at all. GDAL then assumes the
                 # GeoJSON default of CRS84 and transforms metre coordinates as
                 # lon/lat, failing with "Invalid latitude" (issue #964).
-                cutlineSRS=(None if feature.crs is None else feature.crs.to_wkt()),
-                multithread=True,
-                outputBounds=window,
-                xRes=abs(gt[1]) if gt else None,
-                yRes=abs(gt[5]) if gt else None,
-                warpOptions=(
+                "cutlineSRS": None if feature.crs is None else feature.crs.to_wkt(),
+                "multithread": True,
+                "outputBounds": window,
+                "xRes": abs(gt[1]) if gt else None,
+                "yRes": abs(gt[5]) if gt else None,
+                "warpOptions": (
                     ["CUTLINE_ALL_TOUCHED=TRUE"]
                     if touch and cutline_all_touched
                     else None
                 ),
-                dstNodata=(None if fills is None else self._warp_nodata(fills)),
+            }
+            warp_options = gdal.WarpOptions(
+                format="VRT",
+                dstNodata=self._warp_nodata(fills),
                 outputType=kind,
+                dstAlpha=masked,
+                **cut,
             )
             # `_base_dataset_class` already returns a `type[Dataset]`; the cast is for the
             # checker's benefit only.
@@ -2585,6 +2913,7 @@ class _Spatial(_Engine["Dataset"]):
                     warp_options,
                     dataset_class=cast("type[Dataset]", base_cls),
                     error_message="GDAL could not crop the dataset with the cutline.",
+                    alpha_is_mask=masked,
                 ),
             )
             if fills is not None:
@@ -2598,28 +2927,84 @@ class _Spatial(_Engine["Dataset"]):
                 # place. Setting it from what we asked for makes every width
                 # answer the same way.
                 self._declare_fills(dst_obj, fills)
+            counted = counted_cells(self._ds.raster)
+            if counted is not None and (masked or fills is not None):
+                dst_obj = self._without_hidden_cells(dst_obj, counted, fills, cut)
             return _Spatial._settled_crop(dst_obj, touch, cutline_all_touched, for_rows)
 
-    def _marks_outside(self, for_rows: bool) -> tuple[list | None, int]:
+    def _without_hidden_cells(
+        self,
+        crop: Dataset,
+        counted: np.ndarray,
+        fills: list | None,
+        cut: dict[str, Any],
+    ) -> Dataset:
+        """A crop in which the cells that the mask of the raster hides are empty.
+
+        GDAL forgets the mask of a raster where the edge of a polygon crosses it, and the
+        cells behind the mask come out as data. The mask is cut along the same polygon, so it
+        lies on the grid of the crop.
+
+        Args:
+            crop: What the warp gave.
+            counted: `True` for the cells of the raster that hold data.
+            fills: The value of the empty cells in each band, or `None` when a mask marks them.
+            cut: The options of the warp that decide which cells it gives.
+
+        Returns:
+            Dataset: A copy of `crop` in memory.
+        """
+        marks = gdal.GetDriverByName("MEM").Create(
+            "", self._ds.columns, self._ds.rows, 1, gdal.GDT_Byte
+        )
+        marks.SetGeoTransform(self._ds.raster.GetGeoTransform())
+        marks.SetProjection(self._ds.raster.GetProjection())
+        marks.GetRasterBand(1).WriteArray(counted.astype("uint8"))
+        # No `dstNodata`: GDAL starts with `0`, and would make each `0` of `marks` a `1`.
+        options = gdal.WarpOptions(format="MEM", **cut)
+        kept = gdal.Warp("", marks, options=options).ReadAsArray() != 0
+        crop = crop.copy()
+        for index in range(crop.band_count):
+            band = crop.raster.GetRasterBand(index + 1)
+            cells = band.ReadAsArray()
+            empty = 0 if fills is None else fills[index]
+            band.WriteArray(np.where(kept, cells, empty).astype(cells.dtype))
+        if fills is None:
+            give_mask(crop.raster, kept)
+        else:
+            self._declare_fills(crop, fills)
+        return crop
+
+    def _marks_outside(
+        self, for_rows: bool, window: Bbox | None
+    ) -> tuple[list | None, int, bool]:
         """What the warp writes into the cells outside a polygon.
 
         The cells outside the cutline have to hold something, and GDAL's default is `0`,
         which looks like a real observation and is declared nowhere. A band whose own
-        sentinel is storable keeps it. One whose sentinel cannot be stored gets a value
-        derived against its data, the same as the raster-mask crop, so `crop` answers the
-        same way whichever mask it is given.
+        sentinel is storable keeps it. One that declares none, or one that it cannot store,
+        gets a value that the cells of the crop do not use, the same as the raster-mask
+        crop, so `crop` answers the same way whichever mask it is given. A mask marks the
+        cells when a band has no such value.
 
         Args:
             for_rows: See :meth:`_crop_with_polygon_warp`.
+            window: The bounds that the warp reads, or `None` for the whole raster.
 
         Returns:
-            tuple[list | None, int]: A value for each band, or `None` to leave the warp
-            unchanged, and the GDAL type that the bands need to hold it.
+            tuple[list | None, int, bool]: A value for each band, or `None` to leave the
+            warp unchanged; the GDAL type that the bands need to hold it; and whether a
+            mask marks the cells instead.
         """
-        fills, kind = self._derived_crop_fills(), gdal.GDT_Unknown
+        kind, masked = gdal.GDT_Unknown, False
+        fills: list | None
         if for_rows and None in self._ds.no_data_value:
             fills, kind = [np.nan] * self._ds.band_count, gdal.GDT_Float64
-        return fills, kind
+        elif for_rows:
+            fills = self._empty_cell_fills(window)
+        else:
+            fills, masked = self._empty_cell_marks(window)
+        return fills, kind, masked
 
     @staticmethod
     def _settled_crop(
@@ -2703,10 +3088,14 @@ class _Spatial(_Engine["Dataset"]):
         crop path) keeps the source grid and fills the cells outside the
         cutline with the no-data value, producing a frame of fully-nodata
         rows and columns around the real data. This rebuilds the dataset
-        from the array with those rows/columns removed and the
-        geotransform shifted to the new top-left corner. An all-nodata row
-        or column between two parts of the data is removed too, so the cells
-        behind it move. A crop that is made for a table is not trimmed.
+        from the array with that border removed and the geotransform
+        shifted to the new top-left corner. An all-nodata row or column
+        between two parts of the data stays, so every cell keeps its place
+        (#2173). A crop that is made for a table is not trimmed.
+
+        A source whose bands have a mask of their own has its gaps there: a
+        crop of a raster that has no value to spare for them. The masked cells
+        count as gaps, and the result keeps the mask.
 
         The output CRS is copied from the source **WKT** (`src.crs`)
         rather than round-tripped through `src.epsg`: a custom CRS with
@@ -2718,14 +3107,15 @@ class _Spatial(_Engine["Dataset"]):
         Args:
             src (Dataset): Result of the cutline warp, expected to carry a
                 fully-nodata border. The no-data value of each band marks
-                its gaps, and a row or column goes when it is a gap in
-                every band. The backing array must be 2D (single band) or
-                3D (band, row, col).
+                its gaps, and a row or column of the border goes when it
+                is a gap in every band. The backing array must be 2D
+                (single band) or 3D (band, row, col).
 
         Returns:
-            Dataset: A new in-memory dataset with the all-nodata
-            rows/columns removed, the geotransform shifted to the trimmed
-            top-left corner, and the no-data value and band count preserved.
+            Dataset: A new in-memory dataset without the all-nodata
+            border, with the geotransform shifted to the trimmed
+            top-left corner, and the no-data value, the mask and the band
+            count preserved.
             The CRS is that of the source, and there is none when the source has none.
 
         Raises:
@@ -2739,7 +3129,7 @@ class _Spatial(_Engine["Dataset"]):
         References:
             https://github.com/serapeum-org/pyramids-core/issues/74
         """
-        # `unpack=False`: the trim deletes whole rows and columns and writes the rest
+        # `unpack=False`: the trim cuts whole rows and columns off and writes the rest
         # back untouched, so it moves stored counts -- and the sentinel it matches them
         # against is a stored value too, which a physical read would never equal.
         # `carry_packing` hands the recipe to the rebuilt raster below.
@@ -2748,31 +3138,25 @@ class _Spatial(_Engine["Dataset"]):
         big_array = src._read_array(unpack=False, squeeze=True)
         declared = src.no_data_value
         no_data_mask = _Spatial._gaps_in(big_array, declared)
-        # Find rows and columns to be removed
-        if big_array.ndim == 2:
-            rows_to_remove = np.all(no_data_mask, axis=1)
-            cols_to_remove = np.all(no_data_mask, axis=0)
-            # Use boolean indexing to remove rows and columns
-            small_array = big_array[~rows_to_remove][:, ~cols_to_remove]
-        elif big_array.ndim == 3:
-            rows_to_remove = np.all(no_data_mask, axis=(0, 2))
-            cols_to_remove = np.all(no_data_mask, axis=(0, 1))
-            # Use boolean indexing to remove rows and columns
-            # first remove the rows then the columns
-            small_array = big_array[:, ~rows_to_remove, :]
-            small_array = small_array[:, :, ~cols_to_remove]
-            n_rows = np.count_nonzero(~rows_to_remove)
-            n_cols = np.count_nonzero(~cols_to_remove)
-            small_array = small_array.reshape((src.band_count, n_rows, n_cols))
-        else:
+        if big_array.ndim not in (2, 3):
             raise ValueError("Array must be 2D or 3D")
-
-        valid_rows = np.nonzero(~rows_to_remove)[0]
-        valid_cols = np.nonzero(~cols_to_remove)[0]
+        counts = counted_cells(src.raster)
+        if counts is not None:
+            # A band without a value to spare has its empty cells in a mask.
+            no_data_mask = no_data_mask | ~counts
+        # A row or column is empty when it is a gap in every band.
+        bands = (0,) if big_array.ndim == 3 else ()
+        valid_rows = np.nonzero(~np.all(no_data_mask, axis=(*bands, -1)))[0]
+        valid_cols = np.nonzero(~np.all(no_data_mask, axis=(*bands, -2)))[0]
         if valid_rows.size == 0 or valid_cols.size == 0:
             raise ValueError(_NO_DATA_KEPT)
         x_ind = valid_rows[0]
         y_ind = valid_cols[0]
+        # Only the border goes. An empty row or column between two parts of the data
+        # stays, or the cells behind it get the coordinates of other cells.
+        small_array = big_array[
+            ..., x_ind : valid_rows[-1] + 1, y_ind : valid_cols[-1] + 1
+        ]
         # Use the source's separate X/Y pixel sizes (gt[1], gt[5]) rather than a single cell_size, so
         # a non-square grid (e.g. 2° lon, 1° lat) keeps its true latitude spacing. Identical to the
         # old cell_size form on square grids (gt[1] == -gt[5] == cell_size).
@@ -2783,9 +3167,17 @@ class _Spatial(_Engine["Dataset"]):
         new_gt = (new_x, x_cell, 0, new_y, 0, y_cell)
         new_src = src.from_array(
             small_array,
-            no_data_value=src.no_data_value,
+            # `None` for bands whose gaps are in a mask: a tuple of `None` would have
+            # `from_array` declare `NaN`, also on whole numbers.
+            no_data_value=(
+                None if counts is not None and set(declared) == {None} else declared
+            ),
             geo_ref=GeoReference(geo=new_gt, epsg=None),
         )
+        if counts is not None:
+            kept = counts[x_ind : valid_rows[-1] + 1, y_ind : valid_cols[-1] + 1]
+            give_mask(new_src.raster, kept)
+        carry_alpha(src.raster, new_src.raster)
         # Preserve the source CRS from its WKT rather than round-tripping
         # through src.epsg: a custom CRS with no EPSG (e.g. a spherical-earth
         # GRIB GEOGCS) has no resolvable code, so passing epsg=src.epsg would
@@ -2935,7 +3327,8 @@ class _Spatial(_Engine["Dataset"]):
             mask (GeoDataFrame | Dataset | None):
                 GeoDataFrame with a polygon geometry, or a Dataset object.
                 Mutually exclusive with `bbox`; exactly one of the two must
-                be supplied.
+                be supplied. Polygons without a CRS are read in the CRS of the
+                raster.
             touch (bool):
                 What `False` leaves out. With a polygon, a cell is kept when the polygon holds its
                 centre, and `False` also leaves out a cell that sticks out of the bounding box of
@@ -3002,42 +3395,43 @@ class _Spatial(_Engine["Dataset"]):
         Note:
             **The result declares the value its excluded cells hold, which is not
             always the source's.** A band whose own sentinel is storable keeps it and
-            nothing changes. A band whose sentinel cannot be stored -- `NaN` on an
-            integer band -- has one derived against its own data: the first value that
-            fits the dtype and occurs nowhere in the band, written into the excluded
-            cells and declared on the output, so they cannot be read back as
-            measurements. A floating band always gets `NaN`.
+            nothing changes. A band that declares none, or one that it cannot store --
+            `NaN` on an integer band -- has one derived against its own data: the
+            first value that fits the dtype and occurs nowhere in the cells of the
+            crop, written into the excluded cells and declared on the output, so they
+            cannot be read back as measurements. Bands of one type share that value.
+            A floating band always gets `NaN`. A polygon and a raster `mask` answer
+            the same way.
 
-            A band that declares **nothing** depends on which mask is used, because
-            the two routes are forced to decide different things:
+            Finding the value reads the cells of the crop once more, for a band of
+            whole numbers only. Declare a no-data value on the raster to avoid that.
 
-            - a raster `mask` writes the excluded cells itself, into an array with
-              no way to hold "absent", so it derives a fill and declares it;
-            - a polygon / `FeatureCollection` mask lets GDAL fill them, so nothing
-              forces the question and the source's own declaration -- none -- stands.
+            A band that uses every such value, such as a byte image that holds all
+            256, has none to spare. A polygon crop then marks the excluded cells
+            with a mask: they hold `0`, and `io.read_array(masked=True)` leaves them
+            out. A raster `mask` raises a `NoDataValueError`.
 
             The `bbox=` windowed fast path excludes no cell inside the rectangle it
             reads, so it writes no fill and declares nothing new. The same box falling
             back to the cutline warp *does* exclude cells; two routes to one region can
-            therefore report a different `no_data_value`, for a band whose sentinel
-            was unstorable to begin with.
+            therefore report a different `no_data_value`, for a band that declared
+            none to begin with.
 
-            `Int64` and `UInt64` are a further exception on the cutline route.
-            `-dstnodata` reaches GDAL as a C double, which a value beyond 2**53 does
-            not survive, so no fill is offered for one and the border is left
-            undeclared.
+            A declared value of `Int64` or `UInt64` beyond 2**53 is a further
+            exception on the cutline route. `-dstnodata` reaches GDAL as a C double,
+            which such a value does not survive, so the cells outside the polygon are
+            left as GDAL fills them, and undeclared.
 
         Raises:
             NoDataValueError: A band holds every candidate sentinel, so no value is
-                free to mark the cells the mask excludes. Note this does **not**
+                free to mark the cells a raster `mask` excludes. Note this does **not**
                 derive from `ValueError`.
             AlignmentError: A raster `mask` does not share the dataset's grid.
             TypeError: `mask` is not a `Dataset`, `FeatureCollection` or
                 `GeoDataFrame`.
             ValueError: `all_touched=True` is given with `touch=False`, or with a raster `mask`.
                 With `touch=False`, no whole cell lies inside the bounding box of the polygon.
-                Otherwise, no cell that holds data is kept, unless the raster declares no no-data
-                value. A raster without one comes back filled with zeros.
+                Otherwise, no cell that holds data is kept.
 
         Examples:
             - Crop the raster using a polygon mask.
@@ -3197,6 +3591,71 @@ class _Spatial(_Engine["Dataset"]):
               (1, 20, 20)
               >>> strip.total_bounds.tolist()
               [170.0, -10.0, 190.0, 10.0]
+
+              ```
+
+            - A mask of two fields keeps the rows between them, so every cell stays in its
+              place. Here each cell holds the number of its row:
+
+              ```python
+              >>> import geopandas as gpd
+              >>> import numpy as np
+              >>> from shapely.geometry import box
+              >>> from pyramids.dataset import Dataset, GeoReference
+              >>> rows = np.repeat(np.arange(6.0)[:, None], 4, axis=1)
+              >>> raster = Dataset.from_array(
+              ...     rows,
+              ...     geo_ref=GeoReference(top_left_corner=(0, 6), cell_size=1.0, epsg=4326),
+              ...     no_data_value=-9999.0,
+              ... )
+              >>> fields = gpd.GeoDataFrame(geometry=[box(0, 5, 4, 6), box(0, 0, 4, 1)], crs=4326)
+              >>> raster.spatial.crop(fields).io.read_array()[:, 0].tolist()
+              [0.0, -9999.0, -9999.0, -9999.0, -9999.0, 5.0]
+
+              ```
+
+            - Polygons without a CRS are read in the CRS of the raster:
+
+              ```python
+              >>> import geopandas as gpd
+              >>> import numpy as np
+              >>> from shapely.geometry import box
+              >>> from pyramids.dataset import Dataset, GeoReference
+              >>> rows = np.repeat(np.arange(6.0)[:, None], 4, axis=1)
+              >>> raster = Dataset.from_array(
+              ...     rows,
+              ...     geo_ref=GeoReference(top_left_corner=(0, 6), cell_size=1.0, epsg=4326),
+              ...     no_data_value=-9999.0,
+              ... )
+              >>> plain = gpd.GeoDataFrame(geometry=[box(1, 1, 3, 3)])
+              >>> raster.spatial.crop(plain).io.read_array().tolist()
+              [[3.0, 3.0], [4.0, 4.0]]
+
+              ```
+
+            - The cells outside a polygon are no-data, also when the raster declares no no-data
+              value. The result then declares one that the data does not use:
+
+              ```python
+              >>> import geopandas as gpd
+              >>> import numpy as np
+              >>> from shapely.geometry import Polygon
+              >>> from pyramids.dataset import Dataset, GeoReference
+              >>> sevens = Dataset.from_array(
+              ...     np.full((4, 4), 7, dtype="int16"),
+              ...     geo_ref=GeoReference(top_left_corner=(0, 4), cell_size=1.0, epsg=4326),
+              ...     no_data_value=None,
+              ... )
+              >>> triangle = gpd.GeoDataFrame(geometry=[Polygon([(0, 0), (4.2, 0), (0, 4.2)])], crs=4326)
+              >>> cropped = sevens.spatial.crop(triangle)
+              >>> int(cropped.no_data_value[0])
+              -9999
+              >>> for row in cropped.io.read_array().tolist():
+              ...     print(row)
+              [7, -9999, -9999, -9999]
+              [7, 7, -9999, -9999]
+              [7, 7, 7, -9999]
+              [7, 7, 7, 7]
 
               ```
 
