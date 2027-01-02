@@ -708,15 +708,9 @@ class _Selection(_Engine["NetCDFBase"]):
         # MDArray view, or a wrap_longitude/materialized MEM raster) carries no projection
         # string; without it GDAL's cutline warp warns ("the input vector layer has a SRS,
         # but the source raster dataset does not") and — for a cutline in a different CRS —
-        # would clip the wrong region. The driver-less MDArray view does not persist
-        # SetProjection, so materialize it first (that path reads it fully anyway).
-        # See issue #629.
+        # would clip the wrong region. See issue #629.
         if nc.epsg and nc._raster is not None and not nc._raster.GetProjection():
-            wkt = sr_from_epsg(int(nc.epsg)).ExportToWkt()
-            nc._raster.SetProjection(wkt)
-            if not nc._raster.GetProjection():
-                nc._materialize_md_view()
-                nc._raster.SetProjection(wkt)
+            nc._write_projection(sr_from_epsg(int(nc.epsg)).ExportToWkt())
 
     def _mask_window_source(self, mask: Any) -> Dataset | None:
         """A `Dataset` over just the mask's window, read straight from the MDArray.

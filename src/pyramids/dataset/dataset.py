@@ -1841,6 +1841,16 @@ class Dataset(RasterBase):
             opts.get("percentile"),
         )
 
+    def _write_projection(self, wkt: str) -> None:
+        """Write a CRS on the raster.
+
+        `NetCDFBase` overrides it, for GDAL shows a variable through a view that takes none.
+
+        Args:
+            wkt: The CRS as WKT, or an empty text to take it away.
+        """
+        self.raster.SetProjection(wkt)
+
     def _spread_crs(self) -> None:
         """Hand a CRS that was just set on to what the dataset holds.
 
@@ -3340,7 +3350,7 @@ class Dataset(RasterBase):
         """
         self._require_writable("set the EPSG code")
         sr = sr_from_epsg(value)
-        self.raster.SetProjection(sr.ExportToWkt())
+        self._write_projection(sr.ExportToWkt())
         self._update_inplace(self._raster)
 
     @property

@@ -3095,6 +3095,11 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         # `_update_inplace` or `_replace_raster`, so it neither keeps the source file open nor keeps
         # a replaced copy of the values alive; `_materialize_md_view` moves it to its MEM copy.
         self._store_raster: gdal.Dataset | None = None
+        # The view that `_raster` reads through when it is a VRT over one.
+        self._view_source: gdal.Dataset | None = None
+        # True once a CRS was written on this variable, an empty one included. What its file says
+        # of the CRS no longer counts then.
+        self._crs_was_set: bool = False
         # True once a geostationary scan-angle geotransform has been rescaled to
         # metres on this cube; tells the `geotransform` property to trust the
         # stored geotransform instead of re-deriving radian spacing from x/y.
@@ -3316,6 +3321,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             "_band_axes": self._band_axes,
             "_band_dim_time_attrs": self._band_dim_time_attrs,
             "_stamped_geotransform": self._stamped_geotransform,
+            "_crs_was_set": self._crs_was_set,
+            # A VRT over a view reads through it.
+            "_view_source": self._view_source if src is self._raster else None,
             "_variable_attrs": self._variable_attrs,
             "_axis_names": self._axis_names,
             "_scale": self._scale,
@@ -4196,6 +4204,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         if cached is not None:
             return cached
         crs = super()._get_crs()
+        if not crs and getattr(self, "_crs_was_set", False):
+            # It was taken away, so what the file says of it no longer counts.
+            return ""
         if not crs and not getattr(self, "_is_subset", True):
             crs = self._container_crs()
         if not crs:
@@ -4285,6 +4296,46 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         """
         if self._is_root_container:
             _variables._write_no_data_of_variables(self, value)
+
+    def _write_projection(self, wkt: str) -> None:
+        """Write a CRS on the raster, and put a VRT over a view first.
+
+        GDAL shows the array of a variable as a raster, and ignores a CRS that is written on that
+        view (#2176). A VRT over it takes one, and reads no cell.
+
+        Args:
+            wkt: The CRS as WKT, or an empty text to take it away.
+        """
+        if self._is_subset:
+            self._crs_was_set = True
+            if self._raster.GetDriver() is None:
+                if self._md_repeated_dim is not None or not self._put_in_vrt():
+                    self._materialize_md_view()
+        self._raster.SetProjection(wkt)
+
+    def _put_in_vrt(self) -> bool:
+        """Put a VRT over the view behind this variable.
+
+        Returns:
+            bool: `False` when GDAL could not build it, and the view is left in place.
+        """
+        # Building the VRT issues a partial-window read of the AsClassicDataset MDArray view, which
+        # GDAL >= 3.13 rejects with a spurious `arrayStartIdx[...] >= <dim>` CE_Failure (the same
+        # view limitation `_materialize_md_view` works around). The VRT is still produced and
+        # right, so silence that one known-harmless error rather than forcing an eager full read
+        # here; a genuine failure still yields `vrt is None`. See issue #628.
+        view = self._raster
+        with gdal.quiet_errors():
+            vrt = gdal.Translate("", view, format="VRT")
+        if vrt is not None:
+            vrt.SetGeoTransform(list(self._geotransform))
+            # The VRT reads through the MDArray view, so keep that view alive.
+            self._view_source = view
+            # It shows the same cells, so a variable that read as its store still does.
+            if self._store_raster is view:
+                self._store_raster = vrt
+            self._raster = vrt
+        return vrt is not None
 
     def _spread_crs(self) -> None:
         """Write the CRS that was just set on this container on each of its gridded variables.
@@ -10000,6 +10051,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             wrapper_srs = self._raster.GetSpatialRef()
             if wrapper_srs is not None:
                 result.SetSpatialRef(wrapper_srs)
+            elif self._crs_was_set:
+                result.SetProjection("")
             self._reconcile_band_no_data(result)
         return result
 
@@ -13077,22 +13130,12 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         Returns:
             bool: `False` when GDAL could not build the VRT, and the view is left in place.
         """
-        # Building the VRT issues a partial-window read of the AsClassicDataset MDArray view, which
-        # GDAL >= 3.13 rejects with a spurious `arrayStartIdx[...] >= <dim>` CE_Failure (the same
-        # view limitation `_materialize_md_view` works around). The VRT is still produced and
-        # correctly georeferenced, so silence that one known-harmless error rather than forcing an
-        # eager full read here; a genuine failure still yields `vrt is None` and skips the
-        # correction. See issue #628.
-        with gdal.quiet_errors():
-            vrt = gdal.Translate("", cube._raster, format="VRT")
-        if vrt is not None:
-            vrt.SetGeoTransform(list(real_gt))
+        made = cube._put_in_vrt()
+        if made:
+            cube._raster.SetGeoTransform(list(real_gt))
             if cube.epsg:
-                vrt.SetProjection(sr_from_epsg(int(cube.epsg)).ExportToWkt())
-            # The VRT reads through the MDArray view, so keep that view alive.
-            cube._view_source = cube._raster
-            cube._raster = vrt
-        return vrt is not None
+                cube._raster.SetProjection(sr_from_epsg(int(cube.epsg)).ExportToWkt())
+        return made
 
     def _first_coordinate(self, candidates: tuple[str, ...]) -> tuple[Any, str | None]:
         """The first readable coordinate variable among `candidates`, with the name it was found under.

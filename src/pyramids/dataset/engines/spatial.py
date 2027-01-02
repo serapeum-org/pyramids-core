@@ -223,7 +223,7 @@ class _Spatial(_Engine["Dataset"]):
         # first change the projection of the gdal dataset object
         # second change the epsg attribute of the Dataset object
         if crs is not None:
-            self._ds.raster.SetProjection(crs)
+            self._ds._write_projection(crs)
             # An empty crs string means "no CRS", which propagates as None
             # rather than being tagged WGS 84 (ARC-26).
             self._ds._epsg = epsg_of_crs(crs)
@@ -232,7 +232,7 @@ class _Spatial(_Engine["Dataset"]):
             # rejects both being None); cast narrows it for the type checker without
             # a redundant always-true runtime condition.
             sr = sr_from_epsg(cast(int, epsg))
-            self._ds.raster.SetProjection(sr.ExportToWkt())
+            self._ds._write_projection(sr.ExportToWkt())
             self._ds._epsg = epsg
         # The variables of a container have a CRS of their own.
         self._ds._spread_crs()

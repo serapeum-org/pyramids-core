@@ -1591,6 +1591,12 @@ store.rolling("valid_time", 2).get_variable("expver")  # as before
 ([#2155](https://github.com/serapeum-org/pyramids-core/issues/2155)). They all have it now, and `set_crs(crs="")` takes
 it away from all of them. A store whose axes are in degrees still reads as EPSG:4326 after that, by its axes.
 
+**A CRS that is set on one variable is kept too.** `t.spatial.set_crs(epsg=32636)` changed the number on the Python
+object only. A copy, `t + 1`, `astype`, a GeoTIFF and others came without a CRS, or with the one of the file, and
+`t.epsg = 32636` did nothing ([#2176](https://github.com/serapeum-org/pyramids-core/issues/2176)). All have it now, and
+`t.crs` gives the WKT. `t.spatial.set_crs(crs="")` takes the CRS away, also from a variable whose axes are in degrees.
+The cells are not read for it, and the store and its other variables stay as they are.
+
 **Two axes of one name are only joined when they have the same labels.** With `depth = [1, 2]` in the group `a` and
 `depth = [8, 9]` in `b`, a result had both series on `[1, 2]`, for only dates were compared
 ([#2153](https://github.com/serapeum-org/pyramids-core/issues/2153)). The second one is now on a `depth_2` of its own,
