@@ -204,12 +204,14 @@ cell with 1 mm of rain on one day and a gap on the next had a sum of -9998. It i
 - The `Dataset` of `reduce` and `resample`, and the files of the two commands, have NaN in their gaps and declare NaN.
   They used to declare the number of the stack.
 - A `sum` without any value is NaN. In a stack with NaN gaps it was 0.
-- A stack of whole numbers that declares a number gives `float64`, because whole numbers have no NaN. It keeps its type
-  when it declares none.
+- A stack of whole numbers that declares a number gives `float64`, because whole numbers have no NaN. One that declares
+  none gives the same types as before.
 
-Code that replaced the number with NaN first can drop that step. `DatasetCollection.data` still holds the number. One
-kind of stack still counts its gaps: a Zarr store that `to_zarr` wrote from packed files, because it declares the number
-of the packed values. Reduce the files instead.
+Code that replaced the number with NaN first can drop that step. `DatasetCollection.data` still holds the number.
+
+Some Zarr stores of `to_zarr` still have their gaps counted: those from packed files, and those from files that do not
+all declare the same number. Such a store declares the number that the first file stores, and its gaps do not match it.
+Reduce the files instead.
 
 **`from_files` finds the date by `date_format`.** It looked for four, two and two digits in every name, so
 `%Y%m%d%H%M%S` read `rain_20221105120000.tif` as 10 January 2022. Read such stacks again. Names like `rain_20221105.tif`

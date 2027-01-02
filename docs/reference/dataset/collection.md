@@ -109,7 +109,7 @@ larger than RAM.
 | Method                                          | Behavior                                                        |
 |-------------------------------------------------|-----------------------------------------------------------------|
 | `data` (property)                               | The dask graph itself.                                          |
-| `mean / sum / min / max / std / var`            | Time-axis reductions via `_reduce` over `data`.                 |
+| `mean / sum / min / max / std / var`            | Time-axis reductions over `data`, with NaN in its gaps.         |
 | `groupby(labels).<reduction>(...)`              | Per-label reductions via `_GroupedCollection`.                  |
 | `to_zarr`                                       | Streams the cube to a Zarr store; never holds it all in RAM.    |
 | `to_kerchunk`                                   | Pure metadata pass; reads only a few bytes per file.            |
