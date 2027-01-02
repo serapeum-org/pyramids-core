@@ -7496,7 +7496,8 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         its `rows` and `columns` are a placeholder of 512 x 512 cells.
 
         Only the variables in `variable_names` count. The 2-D latitudes of a curvilinear grid
-        are gridded too, but nothing places them, so their own box is in cell numbers.
+        are gridded too, but they have no `coordinates` attribute, and unless their name is a
+        well-known one, their own box is in cell numbers.
 
         One variable is opened for each grid, because opening takes longer the more steps a
         variable has. Variables are on the same grid when they share their dimensions and
