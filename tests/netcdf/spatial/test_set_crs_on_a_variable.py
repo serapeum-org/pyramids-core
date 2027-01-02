@@ -12,6 +12,7 @@ import pytest
 from pyramids.base.crs import sr_from_epsg
 from pyramids.dataset import Dataset, GeoReference
 from pyramids.netcdf import NetCDF
+from pyramids.netcdf.netcdf import NetCDFBase
 
 pytestmark = pytest.mark.core
 
@@ -129,6 +130,21 @@ class TestTheVariableItself:
         t.spatial.set_crs(epsg=32636)
         assert t.raster.GetDriver().ShortName == "VRT"
         np.testing.assert_array_equal(t.read_array(), VALUES)
+
+    def test_it_is_read_where_gdal_makes_no_vrt(self, tmp_path, monkeypatch):
+        """So is a variable that uses a dimension twice, which GDAL cannot read a part of."""
+        monkeypatch.setattr(NetCDFBase, "_put_in_vrt", lambda self: False)
+        t = _file_from_the_south(tmp_path / "source.nc").get_variable("t")
+        t.spatial.set_crs(epsg=32636)
+        assert t.raster.GetDriver().ShortName == "MEM"
+        assert t.copy().epsg == 32636
+        np.testing.assert_array_equal(t.read_array(), VALUES)
+
+    def test_the_last_one_counts(self, variable):
+        """Setting another one afterwards replaces it."""
+        variable.spatial.set_crs(epsg=32635)
+        assert (variable.epsg, variable.copy().epsg) == (32635, 32635)
+        np.testing.assert_array_equal(variable.read_array(), VALUES)
 
     def test_the_cells_and_the_axes_stay(self, variable):
         """The variable keeps its values, its grid and its dimensions."""
