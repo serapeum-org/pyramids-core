@@ -1,0 +1,114 @@
+name: Marketplace - Update
+
+# After a release, this opens a pull request in serapeum-org/marketplace that moves the pyramids plugin
+# for Claude Code to the new version. Somebody merges it there by hand.
+#
+# It is a workflow of its own and not a job of the bundle, because "PyPI Install Test" and the benchmarks
+# skip a bundle run that failed. An expired token must not switch them off.
+
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] fork-guarded: head_repository.full_name == github.repository
+    workflows: ["Bundle PyPI Wheels"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Released version to offer, such as 0.93.0"
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  marketplace:
+    # Only the `workflow_run` arm of the bundle publishes to PyPI.
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch'
+          || (github.event.workflow_run.conclusion == 'success'
+              && github.event.workflow_run.event == 'workflow_run'
+              && github.event.workflow_run.head_repository.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reading the artifact of the bundle run.
+      actions: read
+    steps:
+      # Downloaded for its file name, which has the version that the bundle built. It is kept for 3 days.
+      # After that, start this workflow by hand with the version.
+      - name: Download the version marker from the bundle run
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdist
+          path: version-marker
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Read the released version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANIFEST: claude-plugin/.claude-plugin/plugin.json
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "$VERSION" ]; then
+            VERSION="$(basename version-marker/pyramids_core-*.tar.gz .tar.gz)"
+            VERSION="${VERSION#pyramids_core-}"
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::notice::$VERSION is a prerelease, so the marketplace keeps its version"
+            exit 0
+          fi
+          # `ref` in the marketplace is a tag, so stop here if the tag is missing or has another plugin version.
+          PLUGIN="$(gh api "repos/$GITHUB_REPOSITORY/contents/$MANIFEST?ref=refs/tags/$VERSION" \
+            --jq '.content | @base64d | fromjson | .version')"
+          if [ "$PLUGIN" != "$VERSION" ]; then
+            echo "::error::the plugin at the tag $VERSION has the version $PLUGIN"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Open the pull request in the marketplace
+        if: steps.version.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ secrets.MARKETPLACE_TOKEN }}
+          REPO: serapeum-org/marketplace
+          FILE: .claude-plugin/marketplace.json
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::no MARKETPLACE_TOKEN secret: change the pyramids ref in $REPO to $VERSION by hand"
+            exit 0
+          fi
+          gh api "repos/$REPO/contents/$FILE" > file.json
+          jq -r .content file.json | base64 -d > marketplace.json
+          CURRENT="$(jq -r '.plugins[] | select(.name == "pyramids") | .source.ref' marketplace.json)"
+          if [ -z "$CURRENT" ]; then
+            echo "::warning::$REPO has no entry for pyramids yet: add it by hand, with the ref $VERSION"
+            exit 0
+          fi
+          # A run by hand can name an older version, and the marketplace must not go back.
+          if [ "$(printf '%s\n' "$CURRENT" "$VERSION" | sort -V | tail -1)" = "$CURRENT" ]; then
+            echo "nothing to do: the marketplace has $CURRENT"
+            exit 0
+          fi
+          BRANCH="pyramids-$VERSION"
+          # Assigned first: inside `[ ]` a failed `gh` would not stop the step, and would look like an open one.
+          OPEN_PRS="$(gh pr list --repo "$REPO" --head "$BRANCH" --state open --json number --jq length)"
+          if [ "$OPEN_PRS" != 0 ]; then
+            echo "nothing to do: the pull request for $VERSION is open"
+            exit 0
+          fi
+          jq --arg ref "$VERSION" '(.plugins[] | select(.name == "pyramids") | .source.ref) = $ref' \
+            marketplace.json | base64 -w0 > content.txt
+          MAIN_SHA="$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)"
+          # No open pull request uses the branch, so one that exists is left over from a run that failed.
+          gh api -X DELETE "repos/$REPO/git/refs/heads/$BRANCH" --silent 2>/dev/null || true
+          gh api "repos/$REPO/git/refs" --silent -f ref="refs/heads/$BRANCH" -f sha="$MAIN_SHA"
+          gh api -X PUT "repos/$REPO/contents/$FILE" --silent -f message="feat: update pyramids to $VERSION" \
+            -f branch="$BRANCH" -f sha="$(jq -r .sha file.json)" -F content=@content.txt
+          gh pr create --repo "$REPO" --base main --head "$BRANCH" --title "feat: update pyramids to $VERSION" \
+            --body "pyramids-core $VERSION is on PyPI. Merge this to offer it to the users of the plugin."

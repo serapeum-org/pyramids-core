@@ -21,6 +21,10 @@ documentation site — follow the **Docs** link for its full API and examples. T
     QGIS) wraps pyramids for a host application rather than extending it through a hook — see
     [Using pyramids in QGIS](integrations/qgis.md).
 
+    The **Claude Code plugin** is not a plugin in this sense either. It is not a Python package: it holds
+    instructions that let Claude Code run the `pyramids` command for you — see
+    [Claude Code plugin](claude-code-plugin.md).
+
 | Plugin | Hook group | What it adds | Docs |
 |--------|-----------|--------------|------|
 | [`pyramids-lazy`](https://github.com/serapeum-org/pyramids-lazy) | `pyramids.compute_backend` | Lazy / Dask out-of-core compute backend — chunked reads, Zarr & kerchunk writes and partitioned vector ops across `Dataset`, `NetCDF`, `DatasetCollection` and `FeatureCollection` | [Lazy computation guide](tutorials/lazy/lazy-compute.md) |

@@ -119,6 +119,7 @@ nav:
     - Installation: installation.md
     - Quickstart: quickstart.md
     - Core concepts: concepts.md
+    - Claude Code plugin: claude-code-plugin.md
     - Troubleshooting: troubleshooting.md
     - Getting help: getting-help.md
   - Examples:
