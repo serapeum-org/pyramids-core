@@ -454,6 +454,24 @@ def test_the_limit_of_the_date_format_is_named():
     assert "`--times`" in section
 
 
+def test_the_workflow_starts_for_every_file_that_the_tests_read():
+    """A change in a file that a test reads starts the tests, for a pull request and on `main`."""
+    workflow = yaml.safe_load((_WORKFLOWS / "claude-plugin.yml").read_text("utf-8"))
+    read = {
+        "claude-plugin/**",
+        "docs/claude-code-plugin.md",
+        "docs/plugins.md",
+        "mkdocs.yml",
+        "pyproject.toml",
+        *(
+            f".github/workflows/{name}.yml"
+            for name in ("claude-plugin", "claude-plugin-evals", "marketplace")
+        ),
+    }
+    # YAML reads the key `on` as `True`.
+    for event in ("pull_request", "push"):
+        assert read - set(workflow[True][event]["paths"]) == set(), event
+
 
 def test_a_nan_no_data_value_is_not_called_missing():
     """`raster info` prints `null` for a NaN no-data value too, so the skill tells the two apart by the count."""

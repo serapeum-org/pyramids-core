@@ -7,12 +7,14 @@ permissions:
   contents: read
 
 on:
-  # The tests read the version in `pyproject.toml` and the marketplace workflow, and look up the
-  # commands of the skills in the command line.
+  # The tests read the version in `pyproject.toml`, the workflows of the plugin and the navigation of the
+  # documentation, and look up the commands of the skills in the command line.
   pull_request:
     paths:
       - "claude-plugin/**"
       - "docs/claude-code-plugin.md"
+      - "docs/plugins.md"
+      - "mkdocs.yml"
       - "src/pyramids/**/*cli*.py"
       - "pyproject.toml"
       - "pixi.lock"
@@ -24,6 +26,8 @@ on:
     paths:
       - "claude-plugin/**"
       - "docs/claude-code-plugin.md"
+      - "docs/plugins.md"
+      - "mkdocs.yml"
       - "src/pyramids/**/*cli*.py"
       - "pyproject.toml"
       - "pixi.lock"
