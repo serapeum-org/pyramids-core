@@ -205,6 +205,7 @@ class _Selection(_Engine["NetCDFBase"]):
             mask: GeoDataFrame with polygon geometry, or a Dataset
                 to use as a spatial mask. Mutually exclusive with
                 `bbox`; exactly one of the two must be supplied.
+                Polygons without a CRS are read in the CRS of the data.
             touch: What `False` leaves out. A cell is kept when the polygon
                 holds its centre, and `False` also leaves out a cell that
                 sticks out of the bounding box of the polygon. To keep the

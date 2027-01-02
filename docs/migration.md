@@ -245,6 +245,13 @@ without resampling. A rotated raster beside north-up ones used to be left out of
 and is now resampled onto their grid. Check a mosaic that was built from such a mix: it was missing data
 ([#2009](https://github.com/serapeum-org/pyramids-core/issues/2009)).
 
+**A mask without a CRS is read in the CRS of the raster.** `spatial.crop(mask)`, the crop of a NetCDF store and of a
+`DatasetCollection`, and `vector.to_geodataframe(mask=...)` took the coordinates of such a mask for longitude and
+latitude. On a raster in metres that stopped with `Cutline transformation failed`, or found no cell. A mask in
+longitude and latitude without a CRS worked on such a raster by that guess, and finds no cell now: the error says that
+the mask has no CRS. Give it one with `mask.set_crs(4326)`. `crop(bbox=...)` without `epsg` has always read the box in
+the CRS of the raster ([#2177](https://github.com/serapeum-org/pyramids-core/issues/2177)).
+
 **Shapes made from a raster without a CRS have none either.** `vector.to_polygons`, `vector.contour` and
 `analysis.footprint` labelled them EPSG:4326, whatever the coordinates were, so a reprojection of them gave wrong or
 infinite coordinates without an error. If the code after them needs a CRS, declare it first on the raster with

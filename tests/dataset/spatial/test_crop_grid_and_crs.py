@@ -87,22 +87,6 @@ class TestWholeCells:
         assert cropped.geotransform == pytest.approx((2, 1, 0, 5, 0, -1))
         assert cropped.shape == (1, 3, 4)
 
-    @pytest.mark.parametrize("epsg", [4326, 3857])
-    def test_a_mask_without_a_crs_is_in_degrees(self, epsg):
-        """GDAL reads it so, and the cells are chosen by the same rule."""
-        area = _mask(box(0.0002, 0.0002, 0.0009, 0.0009))
-        west, south, east, north = area.to_crs(epsg).total_bounds
-        size = (east - west) / 5.5
-        reference = GeoReference(geo=(0.0, size, 0.0, 0.0, 0.0, size), epsg=epsg)
-        raster = Dataset.from_array(VALUES, geo_ref=reference, no_data_value=-9999.0)
-        expected = raster.spatial.crop(area.to_crs(epsg), touch=False)
-        found = raster.spatial.crop(
-            area.set_crs(None, allow_override=True), touch=False
-        )
-        assert found.geotransform == pytest.approx(expected.geotransform)
-        np.testing.assert_array_equal(found.io.read_array(), expected.io.read_array())
-        assert expected.shape[-1] in (4, 5)
-
     def test_a_mask_that_reaches_beyond_the_raster(self):
         """The box of the mask decides, so the part outside is filled, in both directions."""
         mask = _mask(box(-2.5, 8.5, 3.5, 14.5))
@@ -199,6 +183,76 @@ class TestNoWholeCell:
         cropped = _raster().spatial.crop(_mask(box(1.8, 1.8, 3.2, 3.2)), touch=False)
         assert cropped.shape == (1, 1, 1)
         assert cropped.geotransform == pytest.approx((2, 1, 0, 3, 0, -1))
+
+
+class TestMaskWithoutCRS:
+    """A mask without a CRS is in the CRS of the raster, as a `bbox` without `epsg` is (#2177)."""
+
+    METRES = (500000.0, 1000.0, 0.0, 4000000.0, 0.0, -1000.0)
+    AREA = box(501000, 3996000, 504000, 3999000)
+
+    @staticmethod
+    def _utm(grid=METRES):
+        """Six by six cells in EPSG:32636."""
+        reference = GeoReference(geo=grid, epsg=32636)
+        values = np.arange(1.0, 37.0).reshape(6, 6)
+        return Dataset.from_array(values, geo_ref=reference, no_data_value=-9999.0)
+
+    @pytest.mark.parametrize("touch", [True, False])
+    def test_it_gives_the_cells_of_the_same_mask_with_the_crs(self, touch):
+        """GDAL took the metres for degrees, and stopped at an invalid latitude."""
+        raster = self._utm()
+        expected = raster.spatial.crop(_mask(self.AREA, crs=32636), touch=touch)
+        found = raster.spatial.crop(_mask(self.AREA, crs=None), touch=touch)
+        assert found.geotransform == expected.geotransform
+        np.testing.assert_array_equal(found.io.read_array(), expected.io.read_array())
+        assert found.shape == (1, 3, 3)
+        assert found.epsg == 32636
+
+    @pytest.mark.parametrize("touch", [True, False])
+    def test_coordinates_that_could_be_degrees(self, touch):
+        """Small numbers are valid degrees, so the crop looked elsewhere and found nothing."""
+        raster = self._utm((0.0, 10.0, 0.0, 60.0, 0.0, -10.0))
+        cropped = raster.spatial.crop(_mask(box(10, 10, 40, 40), crs=None), touch=touch)
+        assert cropped.io.read_array().tolist() == [
+            [14, 15, 16],
+            [20, 21, 22],
+            [26, 27, 28],
+        ]
+
+    @pytest.mark.parametrize("touch", [True, False])
+    def test_a_table(self, touch):
+        """`to_geodataframe` reads its mask the same way."""
+        table = self._utm().vector.to_geodataframe(
+            mask=_mask(self.AREA, crs=None), touch=touch
+        )
+        assert sorted(table.iloc[:, 0]) == [8, 9, 10, 14, 15, 16, 20, 21, 22]
+
+    def test_a_netcdf_variable_and_store(self):
+        """Both crop with the same code."""
+        reference = GeoReference(geo=self.METRES, epsg=32636)
+        values = np.arange(1.0, 37.0).reshape(6, 6)
+        store = NetCDF.from_array(values, geo_ref=reference, variable_name="t")
+        mask = _mask(self.AREA, crs=None)
+        assert store.get_variable("t").crop(mask).shape == (1, 3, 3)
+        assert store.crop(mask).get_variable("t").shape == (1, 3, 3)
+
+    @pytest.mark.parametrize("touch", [True, False])
+    def test_degrees_without_a_crs_find_no_cell_and_the_error_says_why(self, touch):
+        """They worked by GDAL's guess. The error names the CRS that was used."""
+        in_degrees = _mask(self.AREA, crs=32636).to_crs(4326)
+        assert self._utm().spatial.crop(in_degrees, touch=touch).shape == (1, 3, 3)
+        unlabelled = in_degrees.set_crs(None, allow_override=True)
+        with pytest.raises(ValueError, match="no valid pixels.*The mask has no CRS"):
+            self._utm().spatial.crop(unlabelled, touch=touch)
+
+    def test_a_mask_with_a_crs_gets_no_such_hint(self):
+        """The hint is for a CRS that was not given."""
+        elsewhere = _mask(box(1, 1, 2, 2), crs=32636)
+        with pytest.raises(ValueError) as refusal:
+            self._utm().spatial.crop(elsewhere)
+        assert "no valid pixels" in str(refusal.value)
+        assert "has no CRS" not in str(refusal.value)
 
 
 class TestWithoutCRS:

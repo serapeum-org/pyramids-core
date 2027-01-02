@@ -6212,7 +6212,8 @@ class DatasetCollection(CFHistoryMixin):
             mask (GeoDataFrame | FeatureCollection | Dataset | None):
                 A table of polygons, or a raster whose no-data cells are cut
                 out. Mutually exclusive with `bbox`; exactly one of the two
-                must be supplied.
+                must be supplied. Polygons without a CRS are read in the CRS
+                of the collection.
             inplace (bool):
                 If True, mutate this collection in place and return None.
                 If False (default), return a new `DatasetCollection`.

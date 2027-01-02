@@ -85,6 +85,9 @@ _NO_WHOLE_CELL = (
     "crop produced no valid pixels: no whole cell lies inside the bounding box of the polygon. "
     "Pass touch=True to keep the cells whose centre it holds."
 )
+_MASK_CRS_ASSUMED = (
+    "The mask has no CRS, so its coordinates were read in the CRS of the raster."
+)
 
 
 @overload
@@ -2175,8 +2178,7 @@ class _Spatial(_Engine["Dataset"]):
 
         Args:
             src: The raster being cropped.
-            feature: The cutline, in the CRS of `src`. One without a CRS is taken as lon/lat
-                when `src` has a CRS, as GDAL takes it.
+            feature: The cutline, in the CRS of `src`.
 
         Returns:
             Bbox | None:
@@ -2187,8 +2189,6 @@ class _Spatial(_Engine["Dataset"]):
             ValueError: No whole cell lies inside the box.
         """
         bounds: Bbox | None = None
-        if src.crs and feature.crs is None:
-            feature = _Spatial._cutline_in_source_crs(src, feature.set_crs("OGC:CRS84"))
         west, south, east, north = (float(v) for v in feature.total_bounds)
         grid = GeoTransform(*src.raster.GetGeoTransform())
         has_area = math.isfinite(west + south + east + north) and west < east
@@ -2288,15 +2288,22 @@ class _Spatial(_Engine["Dataset"]):
         cutline's own units, so the density follows the raster's resolution instead of
         a fixed division of the envelope.
 
+        A cutline without a CRS is in the CRS of the raster, as a `bbox` without `epsg` is.
+        GDAL would take its coordinates for longitude and latitude, because the cutline
+        reaches it as GeoJSON. On a raster in metres that stopped at an "Invalid latitude",
+        or looked for the cells in another place (#2177).
+
         Args:
             src: The raster being cropped.
-            feature: The cutline, in any CRS.
+            feature: The cutline, in any CRS or without one.
 
         Returns:
             FeatureCollection: The cutline in `src`'s CRS, or `feature` unchanged when
-            either side has no CRS or they already agree.
+            `src` has no CRS or they already agree.
         """
         source_crs = src.crs
+        if source_crs and feature.crs is None:
+            feature = feature.set_crs(crs_from_user_input(source_crs))
         result = feature
         needs_reprojection = (
             bool(source_crs)
@@ -2454,7 +2461,8 @@ class _Spatial(_Engine["Dataset"]):
 
         Raises:
             TypeError: `feature` is not a vector.
-            ValueError: No cell that the polygon keeps holds data, or no whole cell fits in its bounding box.
+            ValueError: No cell that the polygon keeps holds data, or no whole cell fits in its bounding box. It
+                says so when the polygon has no CRS and was read in that of the raster.
         """
         if isinstance(feature, GeoDataFrame):
             feature = FeatureCollection(feature)
@@ -2476,6 +2484,38 @@ class _Spatial(_Engine["Dataset"]):
                 feature, touch, cutline_all_touched, for_rows
             )
 
+        assumed = feature.crs is None and bool(self._ds.crs)
+        feature = self._cutline_in_source_crs(self._ds, feature)
+        try:
+            cropped = self._cut_along(feature, touch, cutline_all_touched, for_rows)
+        except ValueError as error:
+            if not assumed:
+                raise
+            # In degrees, say: such a mask worked on a raster in metres by GDAL's guess.
+            raise type(error)(f"{error} {_MASK_CRS_ASSUMED}") from error
+        return cropped
+
+    def _cut_along(
+        self,
+        feature: FeatureCollection,
+        touch: bool,
+        cutline_all_touched: bool,
+        for_rows: bool,
+    ) -> Dataset:
+        """Warp the raster along a cutline that is in its own CRS.
+
+        Args:
+            feature: The cutline, as :meth:`_cutline_in_source_crs` gives it.
+            touch: See :meth:`_crop_with_polygon_warp`, as for the other two.
+            cutline_all_touched: Whether the polygon keeps the cells that it only touches.
+            for_rows: Whether the crop is made for a table.
+
+        Returns:
+            Dataset: Cropped dataset.
+
+        Raises:
+            ValueError: No cell that the polygon keeps holds data, or no whole cell fits in its bounding box.
+        """
         # gdal.Warp's cutlineDSName needs a *path*; stage the vector in
         # /vsimem/ through the internal OGR bridge. The path is unlinked
         # automatically when the with-block exits.
@@ -2493,7 +2533,6 @@ class _Spatial(_Engine["Dataset"]):
         # warp to the cutline's own window first: the trimmed result is identical
         # because every non-no-data cell lives inside that window, but the read shrinks
         # from the source to the crop. With touch=False the window is the crop itself.
-        feature = self._cutline_in_source_crs(self._ds, feature)
         find_window = self._cutline_window_bounds if touch else self._whole_cells_bounds
         window = find_window(self._ds, feature)
         fills, kind = self._marks_outside(for_rows)
@@ -2887,7 +2926,8 @@ class _Spatial(_Engine["Dataset"]):
             mask (GeoDataFrame | Dataset | None):
                 GeoDataFrame with a polygon geometry, or a Dataset object.
                 Mutually exclusive with `bbox`; exactly one of the two must
-                be supplied.
+                be supplied. Polygons without a CRS are read in the CRS of the
+                raster.
             touch (bool):
                 What `False` leaves out. With a polygon, a cell is kept when the polygon holds its
                 centre, and `False` also leaves out a cell that sticks out of the bounding box of

@@ -1333,7 +1333,8 @@ class _Vector(_Engine["Dataset"]):
                 `values=True` with an explicit `dropna=False` is refused (the value table
                 always drops gaps).
             mask: A `GeoDataFrame` to crop to before converting — honoured on both the values
-                and the geometry-only path. Cells are selected by `touch`. Each keeps its place, and
+                and the geometry-only path. Without a CRS it is read in the CRS of the raster.
+                Cells are selected by `touch`. Each keeps its place, and
                 each column the name of its band. It keeps the type too, unless the band is packed or
                 the column holds a gap.
             touch: With `mask`, take every cell the mask overlaps (`True`, the default), or only
