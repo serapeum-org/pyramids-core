@@ -337,31 +337,35 @@ class TestTheFillValueSurvivesBothArms:
             f"the streamed fill differs: {streamed_ndv} vs {eager_ndv}"
         )
 
-    def test_a_variable_with_no_declared_fill_gets_none_on_both_arms(self, tmp_path):
-        """The other half: neither arm may invent a sentinel.
+    def test_a_variable_with_no_declared_fill_gets_the_same_one_on_both_arms(
+        self, tmp_path
+    ):
+        """The other half: both arms declare the value that marks the empty cells.
 
         Test scenario:
-            This `Int16` store declares no fill at all, and neither arm may
-            invent one: `0` is an ordinary value of every integer type, so a
-            fabricated sentinel would blank real cells on the next mask.
+            This `Int16` store declares no fill at all. A reprojection leaves
+            cells without data, and marks them with a value that the data does
+            not use (#2171). `0` would not do: it is an ordinary value of every
+            integer type, so it would blank real cells on the next mask.
 
-            What this does *not* pin is which of the two no-data sources the
-            writer reads. Substituting `res.no_data_value` for the source
-            array's own slot leaves every assertion here passing, because the
-            warped wrapper reports `None` for this fixture too -- measured, not
-            assumed. The choice between them is argued in
-            `_add_spatial_var_spec`'s comment and is not observable on any
-            fixture the suite carries.
+            The streamed file has to declare that value as well. Its cells hold
+            it, and a file that says nothing of it reads them as measurements.
         """
         eager, streamed = _both_arms(NO_FILL, tmp_path)
+        source = NetCDFBase.read_file(str(NO_FILL)).get_variable("air")
 
         eager_ndv = eager.get_variable("air").no_data_value
         streamed_ndv = streamed.get_variable("air").no_data_value
 
-        assert set(eager_ndv) == {None}, f"the eager arm invented a fill: {eager_ndv}"
-        assert set(streamed_ndv) == {None}, (
-            f"the streamed arm invented a fill: {streamed_ndv}"
+        assert set(eager_ndv) == {-9999.0}, f"the eager arm declares {eager_ndv}"
+        assert set(streamed_ndv) == set(eager_ndv), (
+            f"the streamed fill differs: {streamed_ndv} vs {eager_ndv}"
         )
+        assert not (np.asarray(source.read_array()) == -9999).any()
+        for arm in (eager, streamed):
+            values = np.asarray(arm.get_variable("air").read_array())
+            masked = np.ma.getmaskarray(arm.get_variable("air").read_array(masked=True))
+            np.testing.assert_array_equal(masked, values == -9999)
 
 
 class TestANonSpatialAxisKeepsItsOwnDtype:

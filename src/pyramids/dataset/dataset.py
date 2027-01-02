@@ -1042,8 +1042,9 @@ class Dataset(RasterBase):
     _backend: str
     # Strong reference to the *source GDAL raster* a warped VRT reads through, kept
     # so it outlives the VRT. It is the raster and not the pyramids `Dataset`, which
-    # may be closed or re-wrapped on its own while the VRT is still read.
-    _warp_source: gdal.Dataset | None
+    # may be closed or re-wrapped on its own while the VRT is still read. A tuple of the
+    # warp and its source when the result is a view of the warp (`alpha_is_mask`).
+    _warp_source: gdal.Dataset | tuple[gdal.Dataset, ...] | None
     _vsimem_path: str
     _band_axes: BandAxes
     _variable_attrs: dict[str, Any]

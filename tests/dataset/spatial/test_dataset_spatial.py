@@ -1850,29 +1850,31 @@ class TestCropFillValues:
         assert np.isnan(cropped.no_data_value[0])
         assert np.asarray(cropped.io.read_array()).shape == (4, 4)
 
-    def test_a_polygon_crop_invents_nothing_for_an_undeclared_band(self):
-        """Where GDAL writes the cells, no sentinel is claimed for them.
+    def test_a_polygon_crop_declares_what_it_wrote_for_an_undeclared_band(self):
+        """The cells outside the polygon get a value that the data does not use.
 
         Test scenario:
-            The cutline path parts company with the raster-mask one here, and
-            deliberately: it does not write the excluded cells itself, so
-            stamping `-dstnodata` would put a sentinel on the output that the
-            source never had. The netCDF fan-out rebuilds each variable from
-            what the crop declares, which is the invention
-            `NetCDFBase._storable_no_data` exists to refuse.
+            The cutline path used to part company with the raster-mask one
+            here: GDAL wrote `0` into the cells outside the polygon, and the
+            result declared nothing, so they read as measurements (#2171). It
+            now answers as the raster-mask crop does: a value that is free in
+            the cells of the crop, written there and declared.
         """
         geo = GeoReference(geo=(0.0, 1.0, 0.0, 8.0, 0.0, -1.0), epsg=4326)
-        source = Dataset.from_array(
-            np.arange(64, dtype="uint8").reshape(8, 8), geo_ref=geo, no_data_value=None
+        stored = np.arange(64, dtype="uint8").reshape(8, 8)
+        source = Dataset.from_array(stored, geo_ref=geo, no_data_value=None)
+        polygon = gpd.GeoDataFrame(
+            geometry=[Polygon([(1, 1), (7, 1), (1, 7)])], crs=4326
         )
-        polygon = gpd.GeoDataFrame(geometry=[box(1.0, 1.0, 5.0, 5.0)], crs=4326)
 
         cropped = source.spatial.crop(polygon)
 
         fill = cropped.no_data_value[0]
-        assert fill is None or np.isnan(fill), (
-            f"a storable sentinel was invented for an undeclared band: {fill}"
-        )
+        cells = np.asarray(cropped.io.read_array())
+        assert fill == 255
+        assert not (stored == fill).any(), "the fill is a value the band holds"
+        assert int((cells == 0).sum()) == 0
+        assert int((cells == fill).sum()) == 15
 
     def test_a_mixed_raster_leaves_the_cutline_warp_alone(self):
         """`-dstnodata` takes a value per band and cannot spell "none".
@@ -1895,7 +1897,7 @@ class TestCropFillValues:
         source = Dataset(raster)
         assert source.no_data_value[1] is None, "band 2 must declare nothing"
 
-        assert source.spatial._derived_crop_fills() is None
+        assert source.spatial._empty_cell_fills() == [255, 255]
 
     @pytest.mark.parametrize(
         ("fills", "expected"),
@@ -2025,7 +2027,7 @@ class TestCropFillValues:
             np.zeros((4, 4), dtype="uint8"), geo_ref=self.GEO, no_data_value=0
         )
 
-        assert source.spatial._fill_outside_the_band_range(0, np.dtype("uint8")) is None
+        assert source.spatial._band_range(0) is None
 
     @pytest.mark.parametrize("kind", ["mask band", "alpha band"])
     def test_a_masked_band_is_not_resolved_from_gdals_range(self, kind: str):
@@ -2070,13 +2072,13 @@ class TestCropFillValues:
             ("uint16", True, (4, 4)),
             ("int32", True, (4, 4)),
             ("int64", True, (4, 4)),
-            ("uint64", False, (6, 6)),
+            ("uint64", True, (4, 4)),
         ],
     )
     def test_a_cutline_crop_across_the_integer_widths(
         self, dtype: str, declares: bool, shape: tuple
     ):
-        """The 64-bit widths do not behave like the rest, in two ways.
+        """The 64-bit widths need two things more than the rest.
 
         Args:
             dtype: The source band dtype name.
@@ -2092,9 +2094,9 @@ class TestCropFillValues:
             `uint64` is different again: its maximum cannot survive the C
             double GDAL parses `-dstnodata` into, and arrives rounded to
             `2**63`, which is what lands in the pixels. Declaring the value we
-            asked for would describe cells holding something else, so no fill
-            is offered and the border stays undeclared -- as it was before this
-            branch.
+            asked for would describe cells holding something else, so that
+            value is not offered. The next one is `0`, which the cells of this
+            crop do not hold.
         """
         geo = GeoReference(geo=(0.0, 1.0, 0.0, 8.0, 0.0, -1.0), epsg=4326)
         source = Dataset.from_array(

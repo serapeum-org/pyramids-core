@@ -245,6 +245,26 @@ without resampling. A rotated raster beside north-up ones used to be left out of
 and is now resampled onto their grid. Check a mosaic that was built from such a mix: it was missing data
 ([#2009](https://github.com/serapeum-org/pyramids-core/issues/2009)).
 
+**`to_crs`, `align` and `crop` mark the cells that they leave without data.** A reprojected raster does not fill its
+new box, `align` can reach beyond the raster, and a crop to a polygon leaves out the cells outside it. When the raster
+declares no no-data value, those cells held `0`, which reads as a measurement: a raster of sevens had a mean of 5.013
+after `to_crs(3035)`. They now hold a value that the data does not use, and the result declares it: `NaN` for floats,
+and a value that no band holds, such as -9999, for whole numbers
+([#2171](https://github.com/serapeum-org/pyramids-core/issues/2171)). What changes for such a raster:
+
+- The result declares a no-data value where it declared none, and a NetCDF file written from it has a `_FillValue`.
+- A crop to a polygon is cut to the cells that hold data, as for a raster that declares a no-data value.
+- A band that uses every value that could serve, such as a byte image that holds all 256, gets a mask of these
+  cells instead. They still hold `0`, and `io.read_array(masked=True)` leaves them out.
+- A raster of whole numbers is read once to find the value, so `to_crs` is no longer lazy for it. Declare a no-data
+  value on the raster to avoid that.
+- For the zeros of before, call `analysis.fillna(0)` on the result.
+
+**A crop and a reprojection of `int64` or `uint64` data keep the no-data value.** `spatial.crop` with a polygon and
+`spatial.to_crs` gave a result that declared none, so its empty cells counted as data, and such a crop was not cut to
+the polygon. For `uint64` the cells outside the polygon held 9223372036854775808
+([#2174](https://github.com/serapeum-org/pyramids-core/issues/2174)).
+
 **A crop keeps every cell in its place.** `spatial.crop`, and the crop of a NetCDF store and of a `DatasetCollection`,
 removed every row and column without data, also in the middle of the result. The cells behind such a gap then had the
 coordinates of other cells, without an error. It happened with a mask of several parts, such as two fields, and over

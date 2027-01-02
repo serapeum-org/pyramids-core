@@ -279,7 +279,7 @@ class TestAnUnpackedVariableGainsNoPacking:
 class TestTheFanOutInventsNoNoDataSentinel:
     """A sentinel an integer band cannot hold must not be written as 0."""
 
-    def test_an_integer_variable_keeps_its_absent_no_data(self):
+    def test_an_integer_variable_gets_a_no_data_value_that_it_does_not_use(self):
         """The regression: a crop declared 0 no-data on a store that had none.
 
         Test scenario:
@@ -287,8 +287,11 @@ class TestTheFanOutInventsNoNoDataSentinel:
             The rebuild was handed a NaN sentinel, which no integer type can
             hold -- and GDAL does not refuse it, it writes 0. Every cell
             genuinely equal to 0 then reads back as missing, so masking the
-            container's result blanks real data. The per-variable crop of the
-            same variable never did this.
+            container's result blanks real data.
+
+            A crop marks the cells outside the polygon with a value that the
+            data does not use, and declares it (#2171). So the result does
+            declare one now, and it blanks no real cell.
         """
         container = NetCDFBase.read_file(str(INTEGER))
         source = container.get_variable("air")
@@ -300,22 +303,25 @@ class TestTheFanOutInventsNoNoDataSentinel:
 
         cropped = container.crop(mask).get_variable("air")
 
-        assert set(cropped.no_data_value) == {None}, (
-            f"a sentinel was invented: {set(cropped.no_data_value)}"
+        declared = set(cropped.no_data_value)
+        assert declared == {-9999.0}
+        assert set(source.crop(mask).no_data_value) == declared, (
+            "the container route and the per-variable route must agree"
         )
+        assert not (np.asarray(source.read_array()) == -9999).any(), (
+            "the value is one that the data holds"
+        )
+        assert not np.ma.getmaskarray(cropped.read_array(masked=True)).any()
 
     def test_a_raster_mask_crop_declares_the_fill_it_wrote(self):
-        """The other crop path, and it does not answer the same way.
+        """The other crop path, which answers the same way.
 
         Test scenario:
-            A polygon crop leaves an undeclared variable undeclared, because
-            GDAL fills the cells outside the cutline and nothing forces the
-            question. A raster-mask crop writes those cells itself, into an
-            array with no way to hold "absent", so it puts a derived value
+            A raster-mask crop writes the cells that it leaves out itself, into
+            an array with no way to hold "absent", so it puts a derived value
             there and declares it -- and the fan-out carries that onto the
             rebuilt variable exactly as it carries anything else the crop
-            declares. Pinned because the divergence is real and easy to change
-            by accident in either direction.
+            declares.
         """
         container = NetCDFBase.read_file(str(INTEGER))
         source = container.get_variable("air")

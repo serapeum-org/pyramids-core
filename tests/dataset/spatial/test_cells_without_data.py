@@ -1,0 +1,286 @@
+"""The cells that a crop or a reprojection leaves without data.
+
+They have to hold something, and GDAL writes `0`, which reads as a measurement. `to_crs`, `align`
+and `crop` with a polygon write a value that the band does not use, and declare it (#2171). A band
+that uses every such value gets a mask instead. A crop of 64-bit whole numbers keeps the no-data
+value that it declares (#2174).
+"""
+
+from __future__ import annotations
+
+import geopandas as gpd
+import numpy as np
+import pytest
+from osgeo import gdal
+from shapely.geometry import Polygon, box
+
+from pyramids.dataset import Dataset, GeoReference
+from pyramids.netcdf import NetCDF
+
+pytestmark = pytest.mark.core
+
+EUROPE = (-20.0, 2.0, 0.0, 70.0, 0.0, -2.0)
+LARGER = (-30.0, 2.0, 0.0, 80.0, 0.0, -2.0)
+FILLS = {"int16": -9999, "uint8": 255, "int64": -9999, "float32": np.nan}
+
+
+def _sevens(dtype="int16", no_data=None, bands=1):
+    """Twenty by twenty cells of two degrees over Europe that all hold 7."""
+    shape = (20, 20) if bands == 1 else (bands, 20, 20)
+    reference = GeoReference(geo=EUROPE, epsg=4326)
+    return Dataset.from_array(
+        np.full(shape, 7, dtype), geo_ref=reference, no_data_value=no_data
+    )
+
+
+def _every_byte(bands=1):
+    """A byte raster of 32 by 32 cells that holds each of the 256 values four times."""
+    values = np.arange(256, dtype="uint8").reshape(16, 16).repeat(2, 0).repeat(2, 1)
+    if bands > 1:
+        values = np.stack([values] * bands)
+    reference = GeoReference(geo=EUROPE, epsg=4326)
+    return Dataset.from_array(values, geo_ref=reference, no_data_value=None)
+
+
+def _counts(raster):
+    """How many cells hold `0`, how many a masked read leaves out, and how many hold 7."""
+    values = np.asarray(raster.io.read_array())
+    masked = np.ma.getmaskarray(np.ma.asarray(raster.io.read_array(masked=True)))
+    return int((values == 0).sum()), int(masked.sum()), int((values == 7).sum())
+
+
+def _same(found, expected):
+    """Whether two no-data values are the same, `NaN` included."""
+    return (found == expected) or (found != found and expected != expected)
+
+
+WARPS = {
+    "to_crs": (lambda raster: raster.spatial.to_crs(3035), 546, 155),
+    "to_crs, aligned": (
+        lambda raster: raster.spatial.to_crs(3035, maintain_alignment=True),
+        690,
+        110,
+    ),
+    "align": (
+        lambda raster: raster.spatial.align(
+            Dataset.from_array(
+                np.zeros((30, 30), raster.dtype[0]),
+                geo_ref=GeoReference(geo=LARGER, epsg=4326),
+                no_data_value=raster.no_data_value[0],
+            )
+        ),
+        900,
+        500,
+    ),
+}
+
+
+class TestAWarpWithoutANoDataValue:
+    """`to_crs` and `align` filled the corners that the raster does not reach with `0`."""
+
+    @pytest.mark.parametrize("warp", WARPS)
+    @pytest.mark.parametrize("dtype", FILLS)
+    def test_the_empty_cells_hold_a_value_that_is_declared(self, warp, dtype):
+        """Nothing is `0`, and a masked read leaves out what a declared value would."""
+        call, cells, empty = WARPS[warp]
+        warped = call(_sevens(dtype))
+        zeros, masked, sevens = _counts(warped)
+        assert (zeros, masked, sevens) == (0, empty, cells - empty)
+        assert _same(warped.no_data_value[0], FILLS[dtype])
+
+    @pytest.mark.parametrize("warp", WARPS)
+    @pytest.mark.parametrize("dtype", ["int16", "float32"])
+    def test_a_declared_value_gives_the_same_as_before(self, warp, dtype):
+        """Only a raster that declares nothing changes."""
+        call, cells, empty = WARPS[warp]
+        warped = call(_sevens(dtype, no_data=-9999))
+        assert _counts(warped) == (0, empty, cells - empty)
+        assert warped.no_data_value[0] == -9999
+
+    def test_the_mean_is_that_of_the_data(self):
+        """It was 5.013 for a raster of sevens."""
+        warped = _sevens().spatial.to_crs(3035)
+        assert float(np.ma.asarray(warped.io.read_array(masked=True)).mean()) == 7.0
+
+    def test_bands_of_one_type_get_one_value(self):
+        """A NetCDF variable and a GeoTIFF keep one value for all bands, so it is free in all."""
+        values = np.full((2, 20, 20), 7, "int16")
+        values[1] = -9999
+        values[1, 5:15, 5:15] = 7
+        raster = Dataset.from_array(
+            values, geo_ref=GeoReference(geo=EUROPE, epsg=4326), no_data_value=None
+        )
+        warped = raster.spatial.to_crs(3035)
+        assert list(warped.no_data_value) == [-32768, -32768]
+        assert int((np.asarray(warped.io.read_array()) == 0).sum()) == 0
+
+    @pytest.mark.parametrize("kind", ["store", "variable"])
+    def test_a_netcdf_store_and_variable(self, kind):
+        """They reproject each variable with the same code."""
+        reference = GeoReference(geo=EUROPE, epsg=4326)
+        store = NetCDF.from_array(
+            np.full((2, 20, 20), 7, "int16"),
+            geo_ref=reference,
+            variable_name="t",
+            no_data_value=None,
+        )
+        warped = (
+            store.to_crs(3035).get_variable("t")
+            if kind == "store"
+            else store.get_variable("t").to_crs(3035)
+        )
+        assert _counts(warped) == (0, 310, 2 * 546 - 310)
+
+
+class TestAWarpOfABandThatUsesEveryValue:
+    """No value is free to mark the empty cells of such a band, so a mask marks them."""
+
+    @pytest.mark.parametrize("warp", WARPS)
+    @pytest.mark.parametrize("bands", [1, 3])
+    def test_a_mask_marks_the_empty_cells(self, warp, bands):
+        """The cells still hold `0`, but a masked read leaves them out."""
+        call = WARPS[warp][0]
+        warped = call(_every_byte(bands))
+        values = np.asarray(warped.io.read_array(squeeze=False))
+        masked = np.ma.getmaskarray(
+            np.ma.asarray(warped.io.read_array(masked=True, squeeze=False))
+        )
+        assert warped.no_data_value == (None,) * bands
+        assert warped.raster.GetRasterBand(1).GetMaskFlags() == gdal.GMF_PER_DATASET
+        assert masked.any() and not masked.all()
+        assert (values[masked] == 0).all()
+        assert masked[0].sum() * bands == masked.sum()
+
+    def test_the_mask_is_where_the_value_would_be(self):
+        """A band that lacks one value gets that value in exactly the masked cells."""
+        free = _every_byte().io.read_array().copy()
+        free[free == 255] = 254
+        reference = GeoReference(geo=EUROPE, epsg=4326)
+        marked = Dataset.from_array(free, geo_ref=reference, no_data_value=None)
+        by_value = np.asarray(marked.spatial.to_crs(3035).io.read_array()) == 255
+        by_mask = np.ma.getmaskarray(
+            np.ma.asarray(_every_byte().spatial.to_crs(3035).io.read_array(masked=True))
+        )
+        np.testing.assert_array_equal(by_mask, by_value)
+
+    def test_the_mask_stays_in_a_saved_file(self, tmp_path):
+        """A GeoTIFF keeps the mask of its bands."""
+        warped = _every_byte().spatial.to_crs(3035)
+        warped.io.to_file(str(tmp_path / "warped.tif"))
+        saved = Dataset.read_file(tmp_path / "warped.tif")
+        np.testing.assert_array_equal(
+            np.ma.getmaskarray(np.ma.asarray(saved.io.read_array(masked=True))),
+            np.ma.getmaskarray(np.ma.asarray(warped.io.read_array(masked=True))),
+        )
+
+
+class TestACropWithoutANoDataValue:
+    """A polygon crop filled the cells outside the polygon with `0` as well."""
+
+    TRIANGLE = Polygon([(-18, 32), (18, 32), (0, 68)])
+
+    @pytest.mark.parametrize("touch", [True, False])
+    @pytest.mark.parametrize("dtype", FILLS)
+    def test_the_cells_outside_the_polygon_are_declared(self, dtype, touch):
+        """The triangle holds the centres of 162 of the 324 cells in its box.
+
+        The northern row of the box holds none of them, and `touch=True` cuts it off.
+        """
+        mask = gpd.GeoDataFrame(geometry=[self.TRIANGLE], crs=4326)
+        cropped = _sevens(dtype).spatial.crop(mask, touch=touch)
+        rows = 17 if touch else 18
+        assert cropped.shape == (1, rows, 18)
+        assert _counts(cropped) == (0, rows * 18 - 162, 162)
+        assert _same(cropped.no_data_value[0], FILLS[dtype])
+
+    def test_the_value_is_free_in_the_cells_of_the_crop(self):
+        """Only the crop is read to find it, so a value that is used elsewhere can serve."""
+        values = np.full((20, 20), 7, "int16")
+        values[0, 0] = -9999
+        raster = Dataset.from_array(
+            values, geo_ref=GeoReference(geo=EUROPE, epsg=4326), no_data_value=None
+        )
+        mask = gpd.GeoDataFrame(
+            geometry=[Polygon([(0, 40), (10, 40), (5, 50)])], crs=4326
+        )
+        assert raster.spatial.crop(mask).no_data_value[0] == -9999
+        whole = gpd.GeoDataFrame(
+            geometry=[Polygon([(-20, 30), (20, 30), (-20, 70)])], crs=4326
+        )
+        assert raster.spatial.crop(whole).no_data_value[0] == -32768
+
+    def test_a_box_on_a_netcdf_variable(self):
+        """Its crop keeps a border of one cell, which held `0`."""
+        reference = GeoReference(geo=EUROPE, epsg=4326)
+        store = NetCDF.from_array(
+            np.full((2, 20, 20), 7, "int16"),
+            geo_ref=reference,
+            variable_name="t",
+            no_data_value=None,
+        )
+        cropped = store.get_variable("t").crop(bbox=(-10, 40, 10, 60), epsg=4326)
+        assert cropped.shape == (2, 10, 10)
+        assert int((np.asarray(cropped.io.read_array()) == 0).sum()) == 0
+
+    @pytest.mark.parametrize("touch", [True, False])
+    def test_a_band_that_uses_every_value_gets_a_mask(self, touch):
+        """As after a reprojection. The triangle is the half of the raster south-west of a diagonal."""
+        mask = gpd.GeoDataFrame(
+            geometry=[Polygon([(-20, 6), (45, 6), (-20, 71)])], crs=4326
+        )
+        source = _every_byte()
+        cropped = source.spatial.crop(mask, touch=touch)
+        values = np.asarray(cropped.io.read_array())
+        masked = np.ma.getmaskarray(np.ma.asarray(cropped.io.read_array(masked=True)))
+        row, column = np.indices((32, 32))
+        assert cropped.no_data_value == (None,)
+        assert cropped.geotransform == source.geotransform
+        np.testing.assert_array_equal(masked, column > row)
+        assert (values[masked] == 0).all()
+        np.testing.assert_array_equal(
+            values[~masked], np.asarray(source.io.read_array())[~masked]
+        )
+
+    def test_a_crop_that_lacks_one_value_of_such_a_band_uses_it(self):
+        """The value has to be free in the cells of the crop only."""
+        mask = gpd.GeoDataFrame(
+            geometry=[Polygon([(-16, 12), (36, 12), (10, 64)])], crs=4326
+        )
+        cropped = _every_byte().spatial.crop(mask, touch=False)
+        assert cropped.no_data_value == (255,)
+        assert cropped.raster.GetRasterBand(1).GetMaskFlags() == gdal.GMF_NODATA
+
+
+class TestACropOf64BitNumbers:
+    """GDAL reports no no-data value for a warped band of `int64` or `uint64`."""
+
+    AREA = box(1, 1, 3, 3).union(box(1, 1, 5, 2))
+
+    @staticmethod
+    def _raster(dtype, no_data=99, bands=1):
+        values = np.arange(1, 37, dtype=dtype).reshape(6, 6)
+        if bands > 1:
+            values = np.stack([values] * bands)
+        reference = GeoReference(geo=(0.0, 1.0, 0.0, 6.0, 0.0, -1.0), epsg=4326)
+        return Dataset.from_array(values, geo_ref=reference, no_data_value=no_data)
+
+    @pytest.mark.parametrize("touch", [True, False])
+    @pytest.mark.parametrize("dtype", ["int32", "int64", "uint64", "float64"])
+    def test_the_crop_keeps_the_no_data_value(self, dtype, touch):
+        """An L of six cells: the other two of its box hold 99, which the result declares."""
+        mask = gpd.GeoDataFrame(geometry=[self.AREA], crs=4326)
+        cropped = self._raster(dtype).spatial.crop(mask, touch=touch)
+        assert cropped.no_data_value[0] == 99
+        assert cropped.io.read_array().tolist() == [[20, 21, 99, 99], [26, 27, 28, 29]]
+        assert cropped.dtype == [dtype]
+
+    @pytest.mark.parametrize("dtype", ["int64", "uint64"])
+    def test_several_bands_with_their_own_values(self, dtype):
+        """Each band keeps the value that it declares."""
+        mask = gpd.GeoDataFrame(geometry=[self.AREA], crs=4326)
+        cropped = self._raster(dtype, no_data=[99, 77], bands=2).spatial.crop(mask)
+        assert list(cropped.no_data_value) == [99, 77]
+        assert cropped.io.read_array()[:, 0].tolist() == [
+            [20, 21, 99, 99],
+            [20, 21, 77, 77],
+        ]
