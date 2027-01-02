@@ -42,6 +42,35 @@ def counted_cells(
     return counted
 
 
+def has_alpha(raster: gdal.Dataset) -> bool:
+    """Whether the last band of a raster is an alpha band, which marks its empty cells.
+
+    Args:
+        raster: The raster to ask.
+
+    Returns:
+        bool: `True` for an image such as RGBA.
+    """
+    last = raster.GetRasterBand(raster.RasterCount)
+    return bool(last.GetColorInterpretation() == gdal.GCI_AlphaBand)
+
+
+def carry_alpha(source: gdal.Dataset, target: gdal.Dataset) -> None:
+    """Make the last band of a raster an alpha band when that of its source is one.
+
+    A raster that is built anew from the cells of an image does not know it, and GDAL warps
+    the alpha band of an image only into a raster that has one.
+
+    Args:
+        source: The image.
+        target: The raster that is made from it, which is changed in place.
+    """
+    if has_alpha(source) and source.RasterCount == target.RasterCount:
+        target.GetRasterBand(target.RasterCount).SetColorInterpretation(
+            gdal.GCI_AlphaBand
+        )
+
+
 def give_mask(raster: gdal.Dataset, counted: np.ndarray) -> None:
     """Give the bands of a raster one mask.
 

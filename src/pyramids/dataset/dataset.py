@@ -95,6 +95,7 @@ from pyramids.dataset._drivers import (
     select_driver,
     select_preempting_driver,
 )
+from pyramids.dataset._mask import has_alpha
 from pyramids.dataset._ogc_coverages import from_ogc_coverages as _from_ogc_coverages
 from pyramids.dataset._wcs import from_wcs as _from_wcs
 from pyramids.dataset._wms import from_wms as _from_wms
@@ -6238,9 +6239,11 @@ class Dataset(RasterBase):
             no_data_value: No-data value stamped on the output bands. When
                 omitted, it is inherited from the source rasters (a warning
                 is issued if they disagree, and the first file's value
-                wins; if no source declares one, the output has none). Pass
-                an explicit value (including `None` for "no no-data
-                sentinel") to override.
+                wins). If no source declares one, the output has none, unless
+                `align=True` and a file leaves cells of the grid empty: these
+                then hold a value that no band uses, and the output declares
+                it. Pass an explicit value (including `None` for "no no-data
+                sentinel", where such cells hold `0`) to override.
             path: Output path, whose extension selects the driver as it does
                 for every other factory (`.tif` -> GTiff, `.nc` ->
                 netCDF, …). When `None` (default) the result is an
@@ -6448,6 +6451,11 @@ class Dataset(RasterBase):
                 path=path,
                 array=None,
             )
+            if has_alpha(obj.raster):
+                # The GTiff driver takes the fourth of four byte bands for an alpha band.
+                # It is a file like the others here.
+                last = obj.raster.GetRasterBand(obj.band_count)
+                last.SetColorInterpretation(gdal.GCI_Undefined)
             fringes: dict[int, np.ndarray] = {}
             for band_i, ds_i in enumerate(datasets):
                 # `unpack=False` throughout: this branch stacks the sources' stored
@@ -6474,7 +6482,7 @@ class Dataset(RasterBase):
                         )
                         mark = 0 if resolved_nd is None else resolved_nd
                         arr = np.where(outside, mark, arr).astype(target_np_dtype)
-                        if resolved_nd is None and outside.any():
+                        if no_data_value is INHERIT_NO_DATA and outside.any():
                             fringes[band_i] = outside
                 else:
                     # Same grid (or the non-align mixed-dtype path): just cast to
@@ -6494,7 +6502,7 @@ class Dataset(RasterBase):
                     obj.raster.GetRasterBand(band_i + 1),
                 )
                 del arr
-            if fringes:
+            if fringes and resolved_nd is None:
                 _mark_fringes(obj, fringes)
             obj._raster.FlushCache()
         else:
