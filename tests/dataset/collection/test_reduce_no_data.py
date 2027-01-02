@@ -6,6 +6,7 @@ Marked `lazy`, so it runs only in the `e2e` environment, through the `mesh_lazy`
 from __future__ import annotations
 
 import pickle
+import warnings
 
 import numpy as np
 import pytest
@@ -137,6 +138,18 @@ def test_the_result_declares_the_gaps_it_holds(rain):
     ((_, june),) = rain.resample(_DAYS, freq="1MS", op="sum")
     assert np.isnan(june.no_data_value[0]), f"got {june.no_data_value}"
     assert np.isnan(rain.reduce("mean").no_data_value[0])
+
+
+@pytest.mark.parametrize("op", ["mean", "min", "std", "median", "trend"])
+def test_a_cell_without_a_value_gives_no_warning(tmp_path, op):
+    """Its NaN is the right answer, so numpy's remarks about it would only worry the user."""
+    stack = _files(tmp_path, [{"cells": cells} for cells in _RAIN])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        stack.reduce(op, times=_DAYS)
+        stack.resample(_DAYS, freq="1D", op=op)
+        if op in ("mean", "min", "std"):
+            getattr(stack.groupby(["june", "june"]), op)()
 
 
 def test_data_keeps_the_number(tmp_path):

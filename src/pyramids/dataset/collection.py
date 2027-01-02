@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import fnmatch
 import numbers
@@ -9,7 +10,7 @@ import re
 import tempfile
 import textwrap
 import warnings
-from collections.abc import Callable, Hashable, Sequence
+from collections.abc import Callable, Hashable, Iterator, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Unpack, cast
@@ -261,8 +262,10 @@ def _date_pattern(date_format: str) -> str | None:
     """
     parts = re.findall(r"%.|[^%]+", date_format)
     if any(part[0] == "%" and part not in _DATE_DIGITS for part in parts):
-        return None
-    return "".join(_DATE_DIGITS.get(part, re.escape(part)) for part in parts)
+        pattern = None
+    else:
+        pattern = "".join(_DATE_DIGITS.get(part, re.escape(part)) for part in parts)
+    return pattern
 
 
 def _date_text(name: str, date_format: str) -> str:
@@ -525,9 +528,9 @@ def _grouped_reduce(
         _gap_where_nothing_was_added(func(group, axis=0), group, op_name, skipna)
         for group in groups
     ]
-    computed = require_backend_method(
-        "compute", "DatasetCollection grouped reductions"
-    )(*reductions)
+    compute = require_backend_method("compute", "DatasetCollection grouped reductions")
+    with _no_remarks_about_empty_cells():
+        computed = compute(*reductions)
     return {
         label: np.asarray(reduced) for label, reduced in zip(ordered_labels, computed)
     }
@@ -581,12 +584,25 @@ def _grouped_reduce_time(
         window = data[positions.tolist()]
         reduced = build(window, op, skipna=skipna, q=q, x=window_x, min_count=min_count)
         reductions.append(_gap_where_nothing_was_added(reduced, window, op, skipna))
-    computed = require_backend_method("compute", "DatasetCollection.resample")(
-        *reductions
-    )
+    compute = require_backend_method("compute", "DatasetCollection.resample")
+    with _no_remarks_about_empty_cells():
+        computed = compute(*reductions)
     return {
         label: np.asarray(reduced) for label, reduced in zip(ordered_labels, computed)
     }
+
+
+@contextlib.contextmanager
+def _no_remarks_about_empty_cells() -> Iterator[None]:
+    """Keep numpy from warning about the cells that have no value at any step.
+
+    Their reduction is NaN, which is the right answer. Most stacks have such cells, such as the sea
+    in a stack of rainfall. Other warnings, such as an overflow, still come through.
+    """
+    with warnings.catch_warnings():
+        for remark in ("All-NaN slice", "invalid value encountered in divide"):
+            warnings.filterwarnings("ignore", remark, RuntimeWarning)
+        yield
 
 
 def _gap_where_nothing_was_added(reduced: Any, cube: Any, op: str, skipna: bool) -> Any:
@@ -3207,8 +3223,7 @@ class DatasetCollection(CFHistoryMixin):
 
         The per-timestep timestamps are supplied by the caller (`times`)
         because a :class:`DatasetCollection` does not itself carry a time
-        coordinate. The reduction runs through :attr:`data`, so the optional
-        pyramids-lazy backend is required.
+        coordinate. It needs the optional pyramids-lazy backend.
 
         Every window is evaluated in a single :func:`dask.compute`, so each
         source chunk is read once regardless of op.
@@ -3664,7 +3679,8 @@ class DatasetCollection(CFHistoryMixin):
         cube = self._time_cube(nan_gaps=True)
         result = func(cube, axis=0)
         result = _gap_where_nothing_was_added(result, cube, op_name, skipna)
-        return np.asarray(result.compute())
+        with _no_remarks_about_empty_cells():
+            return np.asarray(result.compute())
 
     def _reduced_dataset(self, arr: np.typing.NDArray) -> Dataset:
         """Wrap a reduction over time, and declare the gaps it holds.
@@ -4203,10 +4219,10 @@ class DatasetCollection(CFHistoryMixin):
             :attr:`time` (calendar) axis is therefore not carried into the Zarr
             store; use :meth:`to_netcdf` when the calendar axis must round-trip.
 
-            A stack of packed files is written in physical units, but with the no-data
-            number of the packed values. The gaps of such a store do not match the number
-            it declares, so the reductions of :meth:`from_zarr` count them as data. Reduce
-            the files instead.
+            The store holds the cells in physical units, and declares the no-data number
+            that the first file stores. The gaps of a packed file, and of a file that
+            declares another number, do not match it, so the reductions of a collection
+            from :meth:`from_zarr` count them as data. Reduce such files themselves.
 
         Raises:
             OptionalPackageDoesNotExist: When the pyramids-lazy backend is not
