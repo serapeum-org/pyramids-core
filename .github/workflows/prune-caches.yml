@@ -34,8 +34,8 @@ on:
         required: false
         default: false
 
-# Least privilege: the workflow as a whole gets nothing, and each job asks for what it needs. With
-# the grant up here, the job that reports a failure would also get write access to the cache API.
+# Least privilege: the workflow as a whole gets nothing, and each job asks for what it needs. With more
+# than one job in the file, zizmor rejects a write permission for the whole workflow.
 permissions: {}
 
 concurrency:
