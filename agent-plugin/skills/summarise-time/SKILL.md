@@ -33,13 +33,11 @@ Ask for the unit if you cannot tell it from the files.
 
 ```bash
 pyramids collection info "FOLDER/*.tif" --json
-pyramids raster advanced same-grid FIRST FILE
 ```
 
 - **Give the files as a pattern in quotes,** not as a folder.
-- **All files need the same grid and CRS, and nothing warns if they differ.** `collection info` shows the grid of the
-  first file only. Run `same-grid` for the first file and every other one. If it prints `false`, use the
-  `crop-and-reproject` skill first.
+- **All files need the same grid and CRS.** `same_grid` says whether they have them. If it is `false`, use the
+  `crop-and-reproject` skill first. `epsg`, `cell_size`, `rows` and `columns` are those of the first file only.
 - **Take the dates from the names.** Look at one name, and choose by how the date is written:
   - **Year, month and day with one character between them,** such as `2022-06-29` or `2022.06.29`: add
     `--date-format FORMAT`, in the codes of Python's `strptime`, without the rest of the name.

@@ -197,7 +197,7 @@ FLAT_DIFFERENCES: dict[str, tuple[list[str], list[str], str]] = {
             "no_data_value",
             "path",
         ],
-        ["url_or_path", "kind", "member_glob", "meta", "open_options"],
+        ["url_or_path", "kind", "member_glob", "meta", "open_options", "validate"],
         "the members of the archive become the bands of a raster, or the timesteps of a stack",
     ),
     "from_zarr": (

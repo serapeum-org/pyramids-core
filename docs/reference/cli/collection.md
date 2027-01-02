@@ -158,6 +158,16 @@ pyramids collection crop [-h] [--source {files,zarr,archive}] [--member-glob MEM
 
 summarize a raster stack
 
+`epsg`, `cell_size`, `rows` and `columns` are those of the first raster. `same_grid` says whether the others are on
+its grid; it is `null` for `--source zarr`, as a store is already one cube. The verbs that combine the same cell of
+every raster — `reduce`, `resample`, the `analytics` group, `export netcdf` and `export zarr` — refuse a stack that is
+not on one grid, and one whose rasters differ in the number of bands or the data type. They compare the geotransform
+more tightly than this field does, so read `same_grid` as a description of the rasters and not as a prediction of what
+they will do: an origin a centimetre apart at a 500 km easting is reported as one grid and still refused, and a
+rotation term of 1e-7 is reported as another grid and still accepted. The other verbs accept both. `merge`, `align`,
+`reproject`, `crop`, `clip`, `export file` and `export cog` are made for rasters that differ. `export kerchunk`,
+`plot` and `animate` do not check, so look at `same_grid` before you use them.
+
 ```text
 pyramids collection info [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--json] glob
 ```

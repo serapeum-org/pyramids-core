@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
+from osgeo import gdal
 
 from pyramids import cli_netcdf
 from pyramids.cli import main
@@ -24,6 +26,88 @@ _NC_MULTI = _DATA / "cf__7v__1d3-2d3-3d1__y-asc.nc"
 # A netCDF-4 file carrying several named sub-groups (per-flight profiles).
 _NC_GROUPS = _DATA / "none__35v__1d35__groups-nc4.nc"
 _UNEXPECTED = "unexpected failure"
+
+
+def _write_store(path: Path, arrays: dict[str, tuple[dict[str, int], float]]) -> str:
+    """Write a NetCDF file whose arrays lie on 1 degree grids, and return its path.
+
+    Args:
+        path: Where to write it.
+        arrays: For each array, its dimensions with their lengths, and the western edge of
+            its grid. The northern edge is 2. `lat`, `lon`, `frequency` and `direction` get a
+            coordinate, and no other dimension. An array named `group/name` is written into
+            that group.
+    """
+    store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+    double = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    made: dict[str, gdal.Dimension] = {}
+    for name, (sizes, west) in arrays.items():
+        group, _, leaf = name.rpartition("/")
+        place = (
+            store.GetRootGroup().CreateGroup(group) if group else store.GetRootGroup()
+        )
+        axes = {
+            "lat": (1.5, -1.0, "degrees_north"),
+            "lon": (west + 0.5, 1.0, "degrees_east"),
+            "frequency": (0.1, 0.1, "Hz"),
+            "direction": (15.0, 30.0, "degree"),
+        }
+        for dim, size in sizes.items():
+            if f"{group}/{dim}" in made:
+                continue
+            made[f"{group}/{dim}"] = place.CreateDimension(dim, None, None, size)
+            if dim in axes:
+                first, step, unit = axes[dim]
+                axis = place.CreateMDArray(dim, [made[f"{group}/{dim}"]], double)
+                axis.Write(first + step * np.arange(size))
+                axis.SetUnit(unit)
+        array = place.CreateMDArray(
+            leaf, [made[f"{group}/{dim}"] for dim in sizes], double
+        )
+        if all(sizes.values()):
+            array.Write(np.zeros(tuple(sizes.values())))
+    return str(path)
+
+
+def _write_curvilinear_store(path: Path, arrays: dict[str, tuple[str, ...]]) -> str:
+    """Write arrays that 2-D coordinates place on a 3 x 3 grid, and return the path.
+
+    Args:
+        path: Where to write it.
+        arrays: For each array, its dimensions. They belong to the root, and `time` has a
+            length of 4, `depth` of 2, and the others of 3. An array named `t/speed` lies on
+            the grid `t`, with `lat` and `lon` in that group. One named `speed_t` does too,
+            with `lat_t` and `lon_t`. The grid `t` starts at 9.5 degrees east, and `u` at 39.5.
+    """
+    store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+    root = store.GetRootGroup()
+    double = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    sizes = {"time": 4, "depth": 2}
+    dims = {
+        dim: root.CreateDimension(dim, None, None, sizes.get(dim, 3))
+        for dim in sorted({dim for names in arrays.values() for dim in names})
+    }
+    rows, columns = np.mgrid[0.0:3.0, 0.0:3.0]
+    places: dict[str, gdal.Group] = {}
+    for name, names in arrays.items():
+        group, _, leaf = name.rpartition("/")
+        grid, end = (group, "") if group else (name[-1], name[-2:])
+        if grid not in places:
+            places[grid] = root.CreateGroup(group) if group else root
+            plane = [dims[dim] for dim in names if dim not in sizes]
+            west = {"t": 10.0, "u": 40.0}[grid]
+            for axis, unit, values in (
+                (f"lat{end}", "degrees_north", 50.0 + rows),
+                (f"lon{end}", "degrees_east", west + columns),
+            ):
+                array = places[grid].CreateMDArray(axis, plane, double)
+                array.Write(values)
+                array.SetUnit(unit)
+        data = places[grid].CreateMDArray(leaf, [dims[dim] for dim in names], double)
+        data.Write(np.zeros([sizes.get(dim, 3) for dim in names]))
+        text = gdal.ExtendedDataType.CreateString()
+        data.CreateAttribute("coordinates", [], text).Write(f"lat{end} lon{end}")
+    return str(path)
 
 
 class TestNcListVars:
@@ -128,7 +212,7 @@ class TestNcInfo:
         assert isinstance(payload["dimensions"], dict)
         assert payload["dimensions"]
         assert payload["epsg"] == 4326
-        assert len(payload["bounds"]) == 4
+        assert payload["bounds"] == [0.0, -90.0, 360.0, 90.0]
         assert payload["time_steps"] == 0, "a file without a time axis reports 0 steps"
         assert payload["time_start"] is None
         assert payload["time_end"] is None
@@ -144,6 +228,131 @@ class TestNcInfo:
         payload = json.loads(capsys.readouterr().out)
         assert payload["time_steps"] >= 1
         assert payload["time_start"] is not None
+
+    @staticmethod
+    def _bounds(capsys, path) -> list[float] | None:
+        """The bounds that `nc info --json` prints for a file."""
+        assert main(["nc", "info", str(path), "--json"]) == 0
+        bounds: list[float] | None = json.loads(capsys.readouterr().out)["bounds"]
+        return bounds
+
+    def test_bounds_of_a_small_grid(self, capsys):
+        """A grid of 21 x 21 cells has its own box, not one of 512 x 512 cells."""
+        path = _DATA / "coards__4v__1d2-2d2__scaleoffset__y-asc.nc"
+        assert self._bounds(capsys, path) == [-10.5, -10.5, 10.5, 10.5]
+
+    def test_bounds_leave_out_a_variable_off_the_map(self, tmp_path, capsys):
+        """The 624 x 2 values of a `time_bnds` do not widen the box of the grid."""
+        path = _write_store(
+            tmp_path / "bnds.nc",
+            {
+                "sst": ({"time": 624, "lat": 4, "lon": 6}, 10.0),
+                "time_bnds": ({"time": 624, "nv": 2}, 0.0),
+            },
+        )
+        assert self._bounds(capsys, path) == [10.0, -2.0, 16.0, 2.0]
+
+    def test_bounds_cover_every_grid(self, tmp_path, capsys):
+        """Two variables on different grids get the box around both."""
+        path = _write_store(
+            tmp_path / "two.nc",
+            {
+                "west/sst": ({"lat": 4, "lon": 6}, -40.0),
+                "east/sst": ({"lat": 8, "lon": 6}, 60.0),
+            },
+        )
+        assert self._bounds(capsys, path) == [-40.0, -6.0, 66.0, 2.0]
+
+    @pytest.mark.parametrize(
+        "arrays",
+        [
+            {"speed_t": ("y", "x"), "speed_u": ("y", "x")},
+            {"t/speed": ("y", "x"), "u/speed": ("y", "x")},
+            {"t/speed": ("time", "j", "i"), "u/speed": ("time", "j", "i")},
+        ],
+        ids=["one-group", "two-groups", "two-groups-and-unknown-names"],
+    )
+    def test_bounds_cover_every_curvilinear_grid(self, tmp_path, capsys, arrays):
+        """Variables on the same dimensions can have 2-D coordinates of their own."""
+        path = _write_curvilinear_store(tmp_path / "grids.nc", arrays)
+        assert self._bounds(capsys, path) == [9.5, 49.5, 42.5, 52.5]
+
+    def test_bounds_of_a_curvilinear_file_with_the_level_last(self, tmp_path, capsys):
+        """Only the last two dimensions are a map when no name is known, so `w` has no box."""
+        arrays = {"t/speed": ("time", "j", "i"), "t/w": ("j", "i", "depth")}
+        path = _write_curvilinear_store(tmp_path / "level.nc", arrays)
+        assert self._bounds(capsys, path) == [9.5, 49.5, 12.5, 52.5]
+
+    def test_coordinates_can_be_a_list_of_names(self, tmp_path, capsys):
+        """CF asks for one text in `coordinates`, and a list of names is read as well."""
+        path = _write_store(tmp_path / "a.nc", {"sst": ({"lat": 4, "lon": 6}, 10.0)})
+        store = gdal.OpenEx(path, gdal.OF_MULTIDIM_RASTER | gdal.OF_UPDATE)
+        text = gdal.ExtendedDataType.CreateString()
+        array = store.GetRootGroup().OpenMDArray("sst")
+        array.CreateAttribute("coordinates", [2], text).Write(["lat", "lon"])
+        del array, store
+        assert self._bounds(capsys, path) == [10.0, -2.0, 16.0, 2.0]
+
+    def test_bounds_open_the_smallest_variable_of_each_grid(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """A mask gives the box of a long series on the same grid, which is slow to open."""
+        grid = {"lat": 4, "lon": 6}
+        path = _write_store(
+            tmp_path / "mask.nc",
+            {"sst": ({"time": 50, **grid}, 10.0), "mask": (grid, 10.0)},
+        )
+        opened = set()
+        get_variable = NetCDFBase.get_variable
+
+        def note_the_name(self, name, *args, **kwargs):
+            opened.add(name)
+            return get_variable(self, name, *args, **kwargs)
+
+        monkeypatch.setattr(NetCDFBase, "get_variable", note_the_name)
+        monkeypatch.setattr(NetCDFBase, "epsg", 4326)
+        assert self._bounds(capsys, path) == [10.0, -2.0, 16.0, 2.0]
+        assert opened == {"mask"}
+
+    def test_bounds_of_a_curvilinear_file_with_other_dimension_names(self, capsys):
+        """The 2-D coordinates of a ROMS file place variables on `eta_rho` and `xi_rho`."""
+        bounds = self._bounds(capsys, _DATA / "cf__8v__1d3-2d3-3d1-4d1__curv-stag.nc")
+        assert bounds == pytest.approx([-94.3074, 27.4383, -87.7326, 30.8688], abs=1e-4)
+
+    def test_no_bounds_for_a_box_in_cell_numbers(self, capsys):
+        """This WRF file has no CRS, so its 73 x 60 cells cannot be placed on the map."""
+        path = _DATA / "none__17v__1d1-2d5-3d6-4d5__stag-str.nc"
+        assert self._bounds(capsys, path) is None
+
+    def test_no_bounds_for_axes_that_are_not_on_the_map(self, tmp_path, capsys):
+        """A wave spectrum has coordinates on both axes, and neither is a place."""
+        sizes = {"frequency": 5, "direction": 12}
+        path = _write_store(tmp_path / "waves.nc", {"efth": (sizes, 0.0)})
+        assert self._bounds(capsys, path) is None
+
+    def test_no_bounds_without_a_gridded_variable(self, capsys):
+        """A file of profiles has no box: `null` in JSON, `None` in the text."""
+        assert self._bounds(capsys, _NC_GROUPS) is None
+        assert main(["nc", "info", str(_NC_GROUPS)]) == 0
+        assert "bounds: None" in capsys.readouterr().out.splitlines()
+
+    def test_bounds_skip_a_variable_without_values(self, tmp_path, monkeypatch, capsys):
+        """A variable with a dimension of length 0 is not opened: GDAL never returns from it."""
+        path = _write_store(
+            tmp_path / "empty.nc",
+            {
+                "sst": ({"lat": 4, "lon": 6}, 10.0),
+                "later/sst": ({"record": 0, "lat": 4, "lon": 6}, 60.0),
+            },
+        )
+        get_variable = NetCDFBase.get_variable
+
+        def refuse_the_empty_one(self, name, *args, **kwargs):
+            assert name != "later/sst", "this call would hang"
+            return get_variable(self, name, *args, **kwargs)
+
+        monkeypatch.setattr(NetCDFBase, "get_variable", refuse_the_empty_one)
+        assert self._bounds(capsys, path) == [10.0, -2.0, 16.0, 2.0]
 
 
 class TestNcSel:

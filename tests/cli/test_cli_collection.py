@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import glob as _glob
 import json
 import os
@@ -11,9 +12,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from pyramids.base._errors import AlignmentError
 from pyramids.base.georeference import GeoReference
 from pyramids.cli import main
-from pyramids.cli_collection import _coerce_time_tokens
+from pyramids.cli_collection import _coerce_time_tokens, _open_collection
 from pyramids.dataset import Dataset
 from pyramids.dataset.collection import DatasetCollection
 
@@ -96,6 +98,53 @@ class TestCollectionInfo:
         assert payload["rasters"] == 3
         assert payload["epsg"] == 4326
         assert (payload["rows"], payload["columns"]) == (4, 4)
+        assert payload["same_grid"] is True, "the fixture stack shares one grid"
+
+    def test_json_reports_no_grid_answer_for_a_store(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """same_grid is null for --source zarr, whose members the check does not reach."""
+        stack = _two_file_stack(tmp_path, **_MIXED["crs"])
+        args = argparse.Namespace(glob=stack, source="files", date_format=None)
+        monkeypatch.setattr(
+            DatasetCollection, "from_zarr", lambda *a, **k: _open_collection(args)
+        )
+        assert (
+            main(["collection", "info", "store.zarr", "--source", "zarr", "--json"])
+            == 0
+        )
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["same_grid"] is None, "a store is not checked file by file"
+
+    def test_json_reports_a_mixed_stack(self, tmp_path, capsys):
+        """same_grid is false when the rasters do not share a grid, and info still exits 0."""
+        stack = _two_file_stack(tmp_path, **_MIXED["crs"])
+        assert main(["collection", "info", stack, "--json"]) == 0, (
+            "info must not refuse"
+        )
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["same_grid"] is False, "the second raster is in another CRS"
+        assert payload["epsg"] == 32618, (
+            "the other fields still describe the first raster"
+        )
+
+    @pytest.mark.parametrize("case", ["crs", None], ids=["mixed", "one-grid"])
+    def test_json_reports_the_grid_of_an_archive(self, tmp_path, capsys, case):
+        """The members of an archive are compared like files."""
+        second = _MIXED["crs"] if case else _FIRST
+        path = _archive(tmp_path, _two_file_stack(tmp_path, **second))
+        argv = ["collection", "info", path, "--source", "archive", "--json"]
+        assert main(argv) == 0
+        assert json.loads(capsys.readouterr().out)["same_grid"] is (case is None)
+
+    def test_same_grid_is_about_the_grid_only(self, tmp_path, capsys):
+        """Rasters with 1 and 2 bands can be on one grid, as `raster advanced same-grid` says."""
+        stack = _two_file_stack(tmp_path, **_FIRST)
+        grid = GeoReference(geo=_WEST, epsg=32618)
+        two_bands = Dataset.from_array(np.ones((2, 2, 3), "float32"), geo_ref=grid)
+        two_bands.io.to_file(str(tmp_path / "b_2022-06-02.tif"))
+        assert main(["collection", "info", stack, "--json"]) == 0
+        assert json.loads(capsys.readouterr().out)["same_grid"] is True
 
     def test_text_summary(self, cli_stack, capsys):
         """The default (non-JSON) form prints one key per line."""
@@ -109,6 +158,137 @@ class TestCollectionInfo:
         rc = main(["collection", "info", str(tmp_path / "none*.tif")])
         assert rc == 1
         assert "no rasters matched" in capsys.readouterr().err
+
+
+_WEST = (500000.0, 1000.0, 0.0, 500000.0, 0.0, -1000.0)
+_FIFTY_KM_EAST = (550000.0, 1000.0, 0.0, 500000.0, 0.0, -1000.0)
+_MIXED = {
+    "crs": {"epsg": 32636, "geo": _WEST, "shape": (2, 3)},
+    "shape": {"epsg": 32618, "geo": _WEST, "shape": (3, 4)},
+    "origin": {"epsg": 32618, "geo": _FIFTY_KM_EAST, "shape": (2, 3)},
+}
+_FIRST = {"epsg": 32618, "geo": _WEST, "shape": (2, 3)}
+_MISMATCH = {
+    "crs": "CRS EPSG:32636 != EPSG:32618",
+    "shape": "shape (1, 3, 4) != (1, 2, 3)",
+    "origin": "geotransform (550000.0",
+}
+
+
+def _two_file_stack(tmp_path, *, epsg: int, geo: tuple, shape: tuple) -> str:
+    """Write a 2x3 raster in UTM 18N and a second one on the given grid.
+
+    Args:
+        tmp_path: pytest temp dir.
+        epsg: CRS of the second raster.
+        geo: Geotransform of the second raster.
+        shape: Shape of the second raster.
+
+    Returns:
+        str: A glob matching both rasters, named so the 18N one sorts first.
+    """
+    for name, (its_epsg, its_geo, its_shape) in {
+        "a_2022-06-01.tif": (32618, _WEST, (2, 3)),
+        "b_2022-06-02.tif": (epsg, geo, shape),
+    }.items():
+        Dataset.from_array(
+            np.ones(its_shape, dtype="float32"),
+            geo_ref=GeoReference(geo=its_geo, epsg=its_epsg),
+        ).io.to_file(str(tmp_path / name))
+    return str(tmp_path / "[ab]_*.tif")
+
+
+def _archive(tmp_path, stack: str) -> str:
+    """Put the rasters that a glob matches into a zip file, and return its path."""
+    path = tmp_path / "stack.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        for name in sorted(_glob.glob(stack)):
+            archive.write(name, Path(name).name)
+    return str(path)
+
+
+class TestCollectionOneGrid:
+    """A verb that combines the same cell of every raster refuses a mixed stack (#2194)."""
+
+    pytestmark = pytest.mark.core
+
+    @pytest.mark.parametrize("case", list(_MIXED), ids=list(_MIXED))
+    def test_reduce_refuses_and_writes_nothing(self, tmp_path, capsys, case):
+        """reduce exits 1, names the file and the mismatch, and writes no raster."""
+        stack = _two_file_stack(tmp_path, **_MIXED[case])
+        out = tmp_path / "sum.tif"
+        rc = main(["collection", "reduce", stack, str(out), "--reduce", "sum"])
+        err = capsys.readouterr().err
+        assert rc == 1, f"a mixed stack must be refused, got exit {rc}"
+        assert _MISMATCH[case] in err, (
+            f"the error should name the mismatch, got: {err!r}"
+        )
+        assert "b_2022-06-02.tif" in err, (
+            f"the error should name the file, got: {err!r}"
+        )
+        assert "unexpected failure" not in err, (
+            f"leaked the internal-bug branch: {err!r}"
+        )
+        assert not out.exists(), "a refused reduction must write nothing"
+
+    @pytest.mark.parametrize(
+        "verb, options",
+        [
+            (["resample"], ["--freq", "MS"]),
+            (["analytics", "mann-kendall"], []),
+            (["analytics", "cumsum"], []),
+            (["analytics", "cumsum"], []),
+            (["export", "netcdf"], []),
+            (["export", "zarr"], []),
+        ],
+        ids=lambda value: "-".join(value) or "no-options",
+    )
+    def test_every_combining_verb_refuses(self, tmp_path, capsys, verb, options):
+        """resample, both analytics writers and the cube exports refuse a mixed stack too.
+
+        `mann-kendall` writes one raster and `cumsum` a whole stack, which are the two
+        places the analytics group opens its input.
+        """
+        stack = _two_file_stack(tmp_path, **_MIXED["crs"])
+        argv = ["collection", *verb, stack, str(tmp_path / "out"), *options]
+        assert main(argv) == 1, f"{verb} must refuse a mixed stack"
+        err = capsys.readouterr().err
+        assert "CRS EPSG:32636 != EPSG:32618" in err, f"not the grid error: {err!r}"
+
+    def test_an_archive_is_refused_too(self, tmp_path, capsys):
+        """A mixed stack is no better inside a zip file."""
+        path = _archive(tmp_path, _two_file_stack(tmp_path, **_MIXED["crs"]))
+        out = tmp_path / "cube.nc"
+        argv = ["collection", "export", "netcdf", path, str(out), "--source", "archive"]
+        assert main(argv) == 1
+        assert "CRS EPSG:32636 != EPSG:32618" in capsys.readouterr().err
+        assert not out.exists()
+
+    def test_merge_still_joins_two_tiles(self, tmp_path):
+        """Two tiles of 2 x 3 cells side by side make one raster of 2 x 6."""
+        beside = (503000.0, 1000.0, 0.0, 500000.0, 0.0, -1000.0)
+        stack = _two_file_stack(tmp_path, epsg=32618, geo=beside, shape=(2, 3))
+        out = str(tmp_path / "merged.tif")
+        assert main(["collection", "merge", stack, out]) == 0
+        merged = Dataset.read_file(out)
+        assert (merged.rows, merged.columns) == (2, 6)
+
+    def test_an_aligned_stack_still_opens(self, tmp_path):
+        """The check passes a stack that does share one grid."""
+        stack = _two_file_stack(tmp_path, epsg=32618, geo=_WEST, shape=(2, 3))
+        args = argparse.Namespace(glob=stack, source="files", date_format=None)
+        coll = _open_collection(args, same_grid=True)
+        assert coll.time_length == 2, (
+            f"both rasters belong to the stack, got {coll.time_length}"
+        )
+
+    def test_a_mosaicking_verb_opens_a_mixed_stack(self, tmp_path):
+        """merge, align, reproject, crop, clip and `export file` are made for mixed input."""
+        stack = _two_file_stack(tmp_path, **_MIXED["origin"])
+        args = argparse.Namespace(glob=stack, source="files", date_format=None)
+        assert _open_collection(args).time_length == 2, "the default must not validate"
+        with pytest.raises(AlignmentError):
+            _open_collection(args, same_grid=True)
 
 
 class TestCollectionCropRequiresOneTarget:
