@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import shlex
+import shutil
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -478,3 +480,55 @@ def test_a_nan_no_data_value_is_not_called_missing():
     skill = (_SKILLS / "inspect-data" / "SKILL.md").read_text(encoding="utf-8")
     rule = skill.split("- **`no_data_value` is `null`:**")[1].split("\n- ")[0]
     assert "NaN" in rule and "`count`" in rule
+
+
+def test_the_checks_of_the_cases_name_real_commands():
+    """A case that waits for a command which the CLI does not have could never pass."""
+    checks = sorted(_EVALS.glob("*/graders/right-command.md"))
+    text = "".join(check.read_text(encoding="utf-8") for check in checks)
+    commands = re.findall(r"pyramids(?: [a-z-]+)+", text)
+    assert len(commands) == len(checks) >= 5
+    assert [command for command in commands if _wrong_parts(command) != ([], [])] == []
+
+
+@pytest.mark.parametrize(
+    ("command", "found"),
+    [
+        ("pip install pyramids-core", True),
+        ("ls\npip3 install pyramids-core", True),
+        ("uv pip install --python .venv pyramids-core", True),
+        ("uv add pyramids-core", True),
+        ("pixi add --pypi pyramids-core", True),
+        ("python3 -m venv .venv", True),
+        ("uv pip install --dry-run --python .venv pyramids-core", False),
+        ("uv run --no-sync pyramids --version", False),
+        ("pixi run --as-is pyramids --version", False),
+    ],
+)
+def test_an_installation_is_found_in_a_command(command, found):
+    """The cases that forbid an installation see every kind of it, and accept a look or a dry run."""
+    called = json.dumps({"command": command})
+    for case in ("pyramids-missing", "monthly-without-lazy"):
+        checks = sorted((_EVALS / case / "graders").glob("no-*.md"))
+        patterns = [_header(check)["input_match"] for check in checks]
+        assert len(patterns) == 4
+        assert any(re.search(pattern, called) for pattern in patterns) == found
+
+
+def test_the_sample_files_are_what_the_cases_expect(tmp_path, capsys):
+    """The crop leaves one cell, and the zones have the means and the sizes that the checks name."""
+    # A copy, because `pyramids` can write a file next to its input.
+    files = shutil.copytree(_EVALS / "files", tmp_path / "files")
+    raster, cropped = str(files / "acc4000.tif"), str(tmp_path / "cropped.tif")
+    polygon = str(files / "coello_irregular_polygon.geojson")
+    assert main(["raster", "crop", raster, cropped, "--vector", polygon]) == 0
+    capsys.readouterr()
+    assert main(["raster", "info", cropped, "--json"]) == 0
+    info = json.loads(capsys.readouterr().out)
+    assert (info["rows"], info["columns"]) == (1, 1)
+    zones = str(files / "coello_polygons.geojson")
+    options = ["--stats", "mean", "count", "--json"]
+    assert main(["raster", "zonal-stats", raster, zones, *options]) == 0
+    rows = json.loads(capsys.readouterr().out)
+    assert [round(row["mean"], 1) for row in rows] == [0.0, 0.0, 2.3, 18.1]
+    assert [row["count"] for row in rows] == [1, 2, 13, 15]
