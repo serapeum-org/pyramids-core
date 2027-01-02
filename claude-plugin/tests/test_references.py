@@ -529,6 +529,7 @@ def test_the_sample_files_are_what_the_cases_expect(tmp_path, capsys):
         ("summarise-time", "## 3.", ["folder of their own", "count-domain-cells COPY"]),
         ("summarise-time", "## 4.", ["For a `sum`, add `--no-skipna`"]),
         ("summarise-time", "## 5.", ["copies", "can be deleted"]),
+        ("inspect-data", "## 2.", ["saved statistics", "`.aux.xml`"]),
         ("inspect-data", "## 4.", ["the value is NaN", "`count` is smaller"]),
     ],
 )

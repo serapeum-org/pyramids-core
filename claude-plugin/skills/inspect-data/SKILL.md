@@ -41,7 +41,9 @@ pyramids raster stats data.tif --exact --json
 pyramids raster count-domain-cells data.tif --json
 ```
 
-- **`--exact` reads every cell.** Without it, GDAL can take the values from overviews.
+- **`--exact` reads every cell, unless the file has saved statistics.** Then it returns those, even if the cells were
+  changed later. If the `.aux.xml` next to the raster is older than the raster, say that the numbers can be old. Without
+  `--exact`, GDAL can take the values from overviews.
 - `count` is the number of cells with data. Compare it with `rows` times `columns`.
 - `pyramids raster stats` and `pyramids raster histogram` save their result in a file next to the raster, with
   `.aux.xml` added to its name. Tell the user that it is there.
