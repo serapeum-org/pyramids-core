@@ -63,6 +63,15 @@ def evenly_spaced(labels: np.ndarray) -> np.ndarray:
 
     Returns:
         np.ndarray: As many coordinates, which start at the same one.
+
+    Examples:
+        - The ends stay, and the one between moves:
+            ```python
+            >>> import numpy as np
+            >>> evenly_spaced(np.array([40.0, 31.0, 20.0])).tolist()
+            [40.0, 30.0, 20.0]
+
+            ```
     """
     step = cell_step(labels) if labels.size > 1 else 0.0
     return np.asarray(labels[0] + np.arange(labels.size) * step)
@@ -78,6 +87,18 @@ def same_cells(one: np.ndarray, other: np.ndarray) -> bool:
     Returns:
         bool: `True` when none differs by more than a millionth of its value and of a cell. The
         first part is for float32, whose rounding grows with the value.
+
+    Examples:
+        - Rounding makes no other cells, and half a cell does:
+            ```python
+            >>> import numpy as np
+            >>> centres = np.array([0.1, 0.2, 0.3])
+            >>> same_cells(centres, centres.astype("float32"))
+            True
+            >>> same_cells(centres, centres + 0.05)
+            False
+
+            ```
     """
     cell = float(np.abs(np.diff(one)).max()) if one.size > 1 else 1.0
     return bool(np.allclose(one, other, rtol=1e-6, atol=cell * 1e-6, equal_nan=True))
