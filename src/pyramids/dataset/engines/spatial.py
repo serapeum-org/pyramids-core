@@ -899,6 +899,9 @@ class _Spatial(_Engine["Dataset"]):
         )
         dtype = self._ds.gdal_dtype[0]
         bands = self._ds.band_count
+        flags = self._ds.raster.GetRasterBand(1).GetMaskFlags()
+        # A band without a value to spare has its empty cells in a mask.
+        masked = flags == gdal.GMF_PER_DATASET and set(self._ds.no_data_value) == {None}
 
         dst_obj = self._ds.__class__._build_dataset(
             cols,
@@ -907,7 +910,7 @@ class _Spatial(_Engine["Dataset"]):
             dtype,
             new_geo,
             wkt,
-            self._ds.no_data_value,
+            None if masked else self._ds.no_data_value,
         )
         gdal.ReprojectImage(
             self._ds.raster,
@@ -916,6 +919,10 @@ class _Spatial(_Engine["Dataset"]):
             wkt,
             resampling_method,
         )
+        if masked:
+            self._mask_the_empty_cells(
+                self._ds.raster, dst_obj.raster, wkt, wkt, resampling_method
+            )
         # `ReprojectImage` moves the stored counts onto the new grid and `_build_dataset`
         # made the destination at the source's own type, so this is a byte-copy and has
         # to hand the recipe on with them. Without it a packed raster comes out of
@@ -2660,6 +2667,8 @@ class _Spatial(_Engine["Dataset"]):
                 # terms through instead of writing zeros, so it stays correct
                 # by construction rather than by the gate above.
                 new_gt = window.transform(self._ds.raster.GetGeoTransform())
+                counted = counted_cells(self._ds.raster, window)
+                undeclared = set(self._ds.no_data_value) == {None}
                 # Rebuild on the base Dataset class (never a subclass like NetCDFBase), whose
                 # from_array has the plain array->raster behaviour this path needs.
                 base_cls = _Spatial._base_dataset_class(self._ds.__class__)
@@ -2667,10 +2676,16 @@ class _Spatial(_Engine["Dataset"]):
                     "Dataset",
                     base_cls.from_array(
                         array,
-                        no_data_value=self._ds.no_data_value,
+                        no_data_value=(
+                            None
+                            if counted is not None and undeclared
+                            else self._ds.no_data_value
+                        ),
                         geo_ref=GeoReference(geo=new_gt),
                     ),
                 )
+                if counted is not None:
+                    give_mask(dst.raster, counted)
                 # Preserve the source CRS from its WKT so _correct_wrap_cutline_error
                 # carries it onto the trimmed result (a custom CRS with no EPSG survives).
                 dst.crs = source_crs

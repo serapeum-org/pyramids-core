@@ -578,3 +578,34 @@ class TestBandFilesOnOneGrid:
         cells = np.asarray(stack.io.read_array())
         assert list(stack.no_data_value) == [-1, -1]
         assert int((cells[1] == -1).sum()) == 500
+
+
+class TestTheMaskLasts:
+    """The mask of a band that uses every value, through the calls that follow."""
+
+    @pytest.mark.parametrize("call", ["crop", "resample"])
+    def test_a_box_crop_and_a_resample_keep_it(self, call):
+        """Both build a new raster from the cells, and left the mask behind."""
+        warped = _every_byte(2).spatial.to_crs(3035)
+        if call == "crop":
+            box_of_all = tuple(float(edge) for edge in warped.total_bounds)
+            result = warped.spatial.crop(bbox=box_of_all)
+        else:
+            result = warped.spatial.resample(warped.cell_size)
+        before = np.ma.getmaskarray(np.ma.asarray(warped.io.read_array(masked=True)))
+        after = np.ma.getmaskarray(np.ma.asarray(result.io.read_array(masked=True)))
+        assert result.raster.GetRasterBand(1).GetMaskFlags() == gdal.GMF_PER_DATASET
+        assert abs(int(after.sum()) - int(before.sum())) <= before.sum() * 0.1
+        assert after.any()
+
+    @pytest.mark.parametrize("path", [None, "store.nc"])
+    def test_a_netcdf_store_says_that_it_cannot_keep_it(self, path, tmp_path):
+        """A NetCDF variable has no mask, so the cells read as 0 and a warning says so."""
+        values = np.stack([_every_byte().io.read_array()] * 2)
+        reference = GeoReference(geo=EUROPE, epsg=4326)
+        store = NetCDF.from_array(
+            values, geo_ref=reference, variable_name="t", no_data_value=None
+        )
+        target = None if path is None else str(tmp_path / path)
+        with pytest.warns(UserWarning, match="'t' uses every value of its type"):
+            store.to_crs(3035, path=target)

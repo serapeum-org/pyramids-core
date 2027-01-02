@@ -84,6 +84,7 @@ from pyramids.base.protocols import ArrayLike
 from pyramids.base.remote import is_remote, redact_credentials
 from pyramids.dataset import Dataset
 from pyramids.dataset._exclude import require_frame_interval
+from pyramids.dataset._mask import counted_cells
 from pyramids.dataset._plot_helpers import nonnull_group_kwargs
 from pyramids.dataset._read_window import resolve_read_window
 from pyramids.dataset.abstract_dataset import DEFAULT_NO_DATA_VALUE
@@ -7973,6 +7974,30 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         )
 
     @staticmethod
+    def _warn_of_a_lost_mask(name: str, result: Dataset) -> None:
+        """Say that a variable of a store cannot mark the cells an operation left empty.
+
+        A band that uses every value of its type has those cells in a mask
+        (`_Spatial._empty_cell_marks`), and a NetCDF variable has no place for one.
+
+        Args:
+            name: The variable.
+            result: What the operation gave for it.
+
+        Warns:
+            UserWarning: `result` has a mask. Its cells without data hold `0` in the store.
+        """
+        if counted_cells(result.raster) is not None:
+            warnings.warn(
+                f"{name!r} uses every value of its type, so its cells without data hold 0 "
+                "and nothing marks them: a NetCDF variable cannot keep a mask. Call the "
+                f"operation on nc.get_variable({name!r}), which keeps it, or change the "
+                "type first with nc.analysis.astype(...).",
+                UserWarning,
+                stacklevel=_caller_stacklevel(),
+            )
+
+    @staticmethod
     def _add_spatial_var_spec(name, var, res, rg, dims, coords, var_specs) -> None:
         """Add one spatial variable's band dimension / coordinate and its var-spec to the builders.
 
@@ -8005,6 +8030,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         `tests/netcdf/structure/test_fan_out_arms_agree.py` pins the agreements and records both
         remaining differences.
         """
+        NetCDFBase._warn_of_a_lost_mask(name, res)
         # A spatial name comes from the readable enumeration, so it may be
         # group-qualified; the resolver walks the path, `OpenMDArray` does not.
         src_md = open_mdarray(rg, name)
@@ -8421,6 +8447,7 @@ class NetCDFBase(CFHistoryMixin, Dataset):
             # variable now returns (#1241); the compensation below then stays the inverse of
             # GDAL's flatten exactly as before.
             var_arr = var_result.read_array(unpack=False, squeeze=True)
+            NetCDFBase._warn_of_a_lost_mask(var_name, var_result)
             if var_arr.ndim == 2 and var._band_dim_name is not None:
                 var_arr = np.expand_dims(var_arr, axis=0)
             # Un-flatten the band axes back to one axis per band dimension — the

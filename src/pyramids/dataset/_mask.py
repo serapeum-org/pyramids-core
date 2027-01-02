@@ -12,16 +12,23 @@ of a raster can share. It marks the cells without data where no value is free fo
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 from osgeo import gdal
 
+if TYPE_CHECKING:
+    from pyramids.dataset.window import Window
 
-def counted_cells(raster: gdal.Dataset) -> np.ndarray | None:
+
+def counted_cells(
+    raster: gdal.Dataset, window: Window | None = None
+) -> np.ndarray | None:
     """The cells that count, for a raster whose bands share a mask.
 
     Args:
         raster: The raster to ask.
+        window: The cells to ask about. All of them when `None`.
 
     Returns:
         np.ndarray | None: `True` for a cell that holds data. `None` when the bands have no
@@ -30,7 +37,8 @@ def counted_cells(raster: gdal.Dataset) -> np.ndarray | None:
     band = raster.GetRasterBand(1)
     counted = None
     if band.GetMaskFlags() == gdal.GMF_PER_DATASET:
-        counted = band.GetMaskBand().ReadAsArray() != 0
+        read = () if window is None else window.to_read_args()
+        counted = band.GetMaskBand().ReadAsArray(*read) != 0
     return counted
 
 
