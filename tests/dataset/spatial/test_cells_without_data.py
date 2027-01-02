@@ -453,3 +453,38 @@ class TestARasterMaskInAnotherCrs:
         cropped = _sevens("uint8").spatial.crop(mask)
         assert cropped.shape == (1, 8, 8)
         assert _counts(cropped)[2] == 64
+
+
+class TestAnImageWithAnAlphaBand:
+    """The alpha band marks the cells without data already, so GDAL carries it over."""
+
+    @staticmethod
+    def _image(low=0, high=255):
+        """Three colour bands and an alpha band that hides the 64 cells of a corner."""
+        colours = np.linspace(low, high, 1024).astype("uint8").reshape(32, 32)
+        alpha = np.full((32, 32), 255, "uint8")
+        alpha[:8, :8] = 0
+        reference = GeoReference(geo=EUROPE, epsg=4326)
+        bands = np.stack([colours, colours[::-1], colours.T, alpha])
+        image = Dataset.from_array(bands, geo_ref=reference, no_data_value=None)
+        image.raster.GetRasterBand(4).SetColorInterpretation(gdal.GCI_AlphaBand)
+        return image
+
+    @pytest.mark.parametrize(
+        "limits", [(0, 255), (10, 200)], ids=["all values", "some"]
+    )
+    @pytest.mark.parametrize("call", ["to_crs", "crop"])
+    def test_the_alpha_band_stays_and_marks_the_empty_cells(self, call, limits):
+        """An image that uses every value lost it, and came back with three bands."""
+        image = self._image(*limits)
+        if call == "to_crs":
+            result = image.spatial.to_crs(3035)
+        else:
+            triangle = Polygon([(-20, 6), (45, 6), (-20, 71)])
+            mask = gpd.GeoDataFrame(geometry=[triangle], crs=4326)
+            result = image.spatial.crop(mask, touch=False)
+        last = result.raster.GetRasterBand(4)
+        assert result.band_count == 4
+        assert result.no_data_value == (None,) * 4
+        assert last.GetColorInterpretation() == gdal.GCI_AlphaBand
+        assert set(np.unique(last.ReadAsArray())) == {0, 255}

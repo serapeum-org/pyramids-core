@@ -1501,7 +1501,9 @@ class _Spatial(_Engine["Dataset"]):
         exception: GDAL reports no no-data value for a warped band of these types, so they
         get their own value back (#2174). `None` is also the answer for a declared value
         beyond 2**53. It does not survive the C double that `-dstnodata` is parsed into, so
-        the empty cells of such a band stay as GDAL fills them, and undeclared.
+        the empty cells of such a band stay as GDAL fills them, and undeclared. And an image
+        with an alpha band gets `None`: GDAL carries the alpha band over, and it is `0` in
+        the cells that the warp leaves empty.
 
         Args:
             window: The bounds that the warp reads, when that is not the whole raster. A
@@ -1516,8 +1518,10 @@ class _Spatial(_Engine["Dataset"]):
         kinds = [np.dtype(kind) for kind in self._ds.numpy_dtype]
         stated = self._states_its_no_data()
         wide = any(kind.kind in "iu" and kind.itemsize == 8 for kind in kinds)
+        last = self._ds.raster.GetRasterBand(self._ds.band_count)
+        has_alpha = last.GetColorInterpretation() == gdal.GCI_AlphaBand
         fills = None
-        if not stated or wide:
+        if (stated and wide) or not (stated or has_alpha):
             # Only a value that has to be found is looked for, and only in the window.
             part = None if stated else self._part_within(window)
             fills = self._crop_fill_values(part, for_a_warp=True)
