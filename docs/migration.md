@@ -1567,6 +1567,22 @@ the north. A series on that axis, such as `lat_bnds` or a zone for each row, was
 `reduce`, `cumsum` and the others the value of the south was at the label of the north. `variables.add` did the same
 with a variable between a file and a result of it. The cells are turned with the axis now.
 
+After `crop`, `resample`, `to_crs` and `align` such a series still describes the rows of the source, for these make a
+grid of their own. It lay on a dimension `lat` without labels, and was read upside down when the file stores its rows
+from the north ([#2170](https://github.com/serapeum-org/pyramids-core/issues/2170)). It has an axis with the latitudes
+of the source now, which is called after the name and the length of that one:
+
+```python
+made = nc.crop(bbox=(-5, 16, 25, 34), epsg=4326)     # of a file with 4 latitudes
+made.dimension_names
+['lat', 'nv', 'x', 'y']                              # before
+['lat_4', 'nv', 'x', 'y']                            # after
+made.get_variable("lat_bnds").read_array()[:, 0]     # as in the source
+made.get_dimension_values("lat_4")                   # the rows that it describes
+```
+
+So look for `lat_bnds` of a result on `lat_4`, and not on `lat`. The same goes for `lon`, and for `y` and `x`.
+
 **The result of an operation along a dimension says what its variables are.** `isel`, `reduce`, `cumsum`, `concat` and
 the others dropped the `units`, the `long_name` and the other attributes of every variable of a store, and all but the
 selections did so for a single variable ([#2152](https://github.com/serapeum-org/pyramids-core/issues/2152)). They are
@@ -2383,15 +2399,13 @@ arrays        […, 'lat', 'lat_bnds', 'lon',       arrays        […, 'lat_bnd
 ```
 
 A spatial axis describes the grid it was written for, and every operation that reaches here has changed that
-grid, so the result derives its own `x` / `y` and no source axis is carried. Bounds arrays **are** still
-carried, verbatim and on a bare dimension — netCDF allows a dimension with no coordinate variable — so a
-`lat_bnds` in the output still holds the source's rows and no longer has a `lat` beside it to be read against.
-That is deliberate: stale metadata next to an array is the lesser of the two costs, against a file that is
-silently georeferenced wrong.
+grid, so the result derives its own `x` / `y` and no source axis is carried as `lat` / `lon`. Bounds arrays
+**are** still carried, and describe the source's rows. They lie on an axis of their own, such as `lat_170`, which
+has the labels of the source (see above).
 
 If you read a written file's `lat` / `lon` arrays, read `x` / `y` instead, or take the coordinates from the
 container's `geotransform`. If you consumed the carried `lat_bnds` / `lon_bnds`, note that they describe the
-*source* grid and always did — they are unchanged, only the axis that used to sit beside them is gone. And if
+*source* grid and always did — they are unchanged, only the axis that they lie on has another name. And if
 you compared a reprojected container's `geotransform` against a stored value, re-derive it: on a raster whose
 data dtype could not hold the new coordinates, the old number was not merely imprecise but degenerate.
 
