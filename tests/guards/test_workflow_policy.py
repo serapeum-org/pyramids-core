@@ -705,6 +705,11 @@ class TestARunNobodyWatchesIsReported:
             f"two workflows report under one title: {titles}"
         )
 
+    def test_the_job_that_runs_the_script_may_write_issues(self):
+        """The called job asks for `issues: write`: the grant of its caller is only an upper limit."""
+        jobs = yaml.safe_load(_REPORT_FAILURE.read_text(encoding="utf-8"))["jobs"]
+        assert jobs["report"]["permissions"] == {"issues": "write"}
+
     def test_the_open_issue_is_found_by_its_whole_title(self):
         """The script compares the whole title, so a comment cannot land in a similar issue.
 
