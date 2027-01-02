@@ -5,10 +5,13 @@ Marked `lazy`, so it runs only in the `e2e` environment, through the `mesh_lazy`
 
 from __future__ import annotations
 
+import pickle
+
 import numpy as np
 import pytest
 
 from pyramids.dataset import Dataset, DatasetCollection, GeoReference
+from pyramids.dataset.collection import _gaps_to_nan
 
 pytestmark = pytest.mark.lazy
 
@@ -170,3 +173,33 @@ def test_whole_numbers_without_gaps_stay_whole_numbers():
     total = stack.sum()
     assert np.issubdtype(total.dtype, np.integer), f"got {total.dtype}"
     assert total.ravel().tolist() == [2, 4]
+
+
+def test_a_block_knows_which_bands_it_holds():
+    """dask may split a cube by band, and the second block starts at the second number."""
+    band = np.array([[-9999.0, -1.0]])
+    day = Dataset.from_array(np.stack([band, band]), geo_ref=_GEO)
+    cube = _in_memory(day, day).data.rechunk({1: 1})
+    found = np.isnan(np.asarray(_gaps_to_nan(cube, [-9999.0, -1.0])))
+    assert found[0].tolist() == [[[True, False]], [[False, True]]]
+    assert found[1].tolist() == found[0].tolist()
+
+
+def test_a_number_that_float32_rounds_is_still_a_gap(tmp_path):
+    """-9999.9 is -9999.900390625 in a `float32` file."""
+    days = [{"cells": cells, "number": -9999.9} for cells in _RAIN]
+    _assert_cells(_files(tmp_path, days).sum(), _SUM)
+
+
+def test_the_given_array_is_not_changed():
+    """The gaps are written into a copy."""
+    stored = np.array([[[1.0, -9999.0]]])
+    assert np.isnan(_gaps_to_nan(stored, [-9999.0])[0, 0, 1])
+    assert stored.tolist() == [[[1.0, -9999.0]]]
+
+
+def test_the_graph_can_be_sent_to_a_worker(tmp_path):
+    """A worker gets the graph pickled, so nothing in it may depend on this process."""
+    stack = _files(tmp_path, [{"cells": cells} for cells in _RAIN])
+    sent = pickle.loads(pickle.dumps(stack._time_cube(nan_gaps=True)))
+    np.testing.assert_array_equal(np.isnan(np.asarray(sent[1, 0, 0])), [0, 1, 1])
