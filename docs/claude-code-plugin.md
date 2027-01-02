@@ -98,6 +98,8 @@ use it. These surprise people most often:
 - **A box for a crop is in the CRS of the file,** not in longitude and latitude.
 - **A month with missing days is summarised from the days that are there.** Claude tells you which periods are not
   complete.
+- **Cells without data need care in a summary over time.** The commands count a no-data number such as -9999 as a
+  value, so Claude first writes copies of your files in which those cells are NaN. Your own files stay as they are.
 
 ## Update
 

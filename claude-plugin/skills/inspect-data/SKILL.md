@@ -64,7 +64,8 @@ Answer the question, and say what does not look right:
 
 - **`epsg` is `null`:** the file has no CRS. Say so, and ask which one it has, unless the box is clearly in longitude
   and latitude.
-- **`no_data_value` is `null`:** missing cells cannot be told from real values.
+- **`no_data_value` is `null`:** the file names no such value, or the value is NaN. If `count` is smaller than `rows`
+  times `columns`, the missing cells are NaN, which is fine. If not, missing cells cannot be told from real values.
 - **The box does not fit the place,** or the cell size does not fit the unit of the CRS.
 - **`min` and `max`** are not believable for the quantity, or no cell has data.
 

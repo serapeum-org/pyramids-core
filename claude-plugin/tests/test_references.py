@@ -9,10 +9,13 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 import yaml
 
-from pyramids.cli import _build_parser
+from pyramids.base.georeference import GeoReference
+from pyramids.cli import _build_parser, main
+from pyramids.dataset import Dataset
 
 _PLUGIN = Path(__file__).resolve().parents[1]
 _ROOT = _PLUGIN.parent
@@ -413,3 +416,39 @@ def test_every_secret_is_documented():
     readme = (_PLUGIN / "README.md").read_text(encoding="utf-8")
     section = readme.split("\n## Secrets\n")[-1].split("\n## ")[0]
     assert used == set(re.findall(r"(?m)^\| `(\w+)` \|", section)) != set()
+
+
+def test_gaps_become_nan_before_a_stack_is_summarised(tmp_path):
+    """The commands for a stack count a no-data number as a value, so the skill's own command has to remove it."""
+    skill = (_SKILLS / "summarise-time" / "SKILL.md").read_text(encoding="utf-8")
+    commands = [c for c in _commands(skill) if "change-no-data" in c]
+    assert len(commands) == 1
+    assert skill.index(" change-no-data ") < skill.index("\n## 4. Summarise\n")
+    source, copy = tmp_path / "day.tif", tmp_path / "copy.tif"
+    Dataset.from_array(
+        np.array([[-9999.0, 1.0], [2.0, 3.0]], dtype="float32"),
+        no_data_value=-9999.0,
+        geo_ref=GeoReference(geo=(0.0, 1.0, 0.0, 2.0, 0.0, -1.0), epsg=32618),
+    ).io.to_file(source)
+    values = {"INPUT": str(source), "COPY": str(copy)}
+    words = [
+        values.get(word, word.replace("VALUE", "-9999.0"))
+        for word in shlex.split(commands[0])[1:]
+    ]
+    assert main(words) == 0
+    cells = Dataset.read_file(copy).io.read_array()
+    assert np.isnan(cells).tolist() == [[True, False], [False, False]]
+
+
+def test_a_sum_keeps_its_gaps():
+    """A sum is 0 where no day has data, unless `--no-skipna` keeps the cell empty."""
+    skill = (_SKILLS / "summarise-time" / "SKILL.md").read_text(encoding="utf-8")
+    assert "--no-skipna" in skill.split("\n## 4. Summarise\n")[1].split("\n## ")[0]
+
+
+
+def test_a_nan_no_data_value_is_not_called_missing():
+    """`raster info` prints `null` for a NaN no-data value too, so the skill tells the two apart by the count."""
+    skill = (_SKILLS / "inspect-data" / "SKILL.md").read_text(encoding="utf-8")
+    rule = skill.split("- **`no_data_value` is `null`:**")[1].split("\n- ")[0]
+    assert "NaN" in rule and "`count`" in rule

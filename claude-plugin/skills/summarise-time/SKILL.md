@@ -41,7 +41,30 @@ pyramids collection info "FOLDER/*.tif" --date-format FORMAT --json
   the days that are there, and nothing warns.
 - All files need the same grid. If they differ, use the `crop-and-reproject` skill first.
 
-## 3. Summarise
+## 3. Turn the gaps into NaN
+
+**Both commands below count a no-data number, such as -9999, as a value, and nothing warns.** A cell with 1 mm on one
+day and no data on the next gets a sum of -9998. Only NaN is skipped. So look at one file of the stack first:
+
+```bash
+pyramids raster info FILE --json
+pyramids raster count-domain-cells FILE --json
+```
+
+- **`no_data_value` is a number:** write a copy of every file to a new folder, and summarise the copies. `VALUE` is that
+  number, with all its digits:
+
+```bash
+pyramids raster change-no-data INPUT COPY --old-value=VALUE --new-value nan
+```
+
+- **Always give `--old-value`, with the `=`.** Without it, the cells keep their old number.
+- **`dtype` is a whole number, such as `int16`:** it cannot hold NaN. Write the file as decimal numbers first, with
+  `pyramids raster advanced translate INPUT COPY --output-type float32`.
+- **`no_data_value` is `null`:** the files need no copy.
+- In a copy, `count` has to be the same as in its input.
+
+## 4. Summarise
 
 ```bash
 pyramids collection resample "FOLDER/*.tif" OUTPUT_FOLDER --freq FREQ --op HOW --date-format FORMAT
@@ -53,13 +76,17 @@ pyramids collection reduce "FOLDER/*.tif" OUTPUT --reduce HOW
 - **`--freq` is a pandas offset.** `1MS` is a month and `1YS` is a year, both from their first day. `7D` is seven days
   from the first date, which is not a calendar week. `M` alone is refused.
 - **`reduce` writes one raster** for the whole stack, and needs no dates.
+- **For a `sum`, add `--no-skipna` to `resample`.** Then a cell with a gap in the period stays empty. Without it, the
+  gap counts as 0, so the total is too low, and a cell that never has data gets 0. `reduce` has no such option. For a
+  sum of the whole stack, use `resample` with a period that covers it, such as `--freq 100YS`.
 - An output folder that is not empty stops the command.
 
-## 4. Check and report
+## 5. Check and report
 
 Use the `inspect-data` skill on the results. Then tell the user:
 
 - the files, and the period that each one stands for;
 - how you summarised, and the unit. A sum of mm per day is in mm;
 - **every period that is not complete,** with its number of time steps. Do not present it as a full month or year;
+- how many cells have no value, and why. The smallest value shows a mistake: a rainfall total is never below 0;
 - the command, so that they can run it again.
