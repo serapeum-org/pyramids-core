@@ -9804,21 +9804,21 @@ class NetCDFBase(CFHistoryMixin, Dataset):
     def _label_grid(self, name: str, rows: np.ndarray, columns: np.ndarray) -> None:
         """Write labels on the rows and the columns of a variable of this store in memory.
 
-        An axis with another name than those of a map keeps its own. A second grid in the store has
-        one, such as `y_128`. Nothing finds its labels to place the variable, and GDAL places it
-        only when they are equally far apart.
+        An axis that neither its name nor its attributes make one of a map keeps its own. A second
+        grid in the store has one, such as `y_128`. Nothing finds its labels to place the variable,
+        and GDAL places it only when they are equally far apart.
 
         Args:
             name: The variable. Its last two dimensions are its rows and its columns.
             rows: The labels of the rows.
             columns: Those of the columns.
         """
-        array = cast("gdal.MDArray", open_mdarray(self._working_group(), name))
+        group = self._working_group()
+        array = cast("gdal.MDArray", open_mdarray(group, name))
         for axis, labels in zip(array.GetDimensions()[-2:], (rows, columns)):
-            written = axis.GetIndexingVariable()
-            if axis.GetName().lower() in AXIS_NAMES and not np.array_equal(
-                written.ReadAsArray(), labels
-            ):
+            named, written = axis.GetName(), axis.GetIndexingVariable()
+            of_a_map = named.lower() in AXIS_NAMES or self._axis_role(group, named)
+            if of_a_map and not np.array_equal(written.ReadAsArray(), labels):
                 written.Write(labels)
         self._invalidate_caches()
 

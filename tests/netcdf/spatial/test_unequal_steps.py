@@ -39,6 +39,32 @@ def _rows(part, whole) -> list[int]:
     return [int(np.flatnonzero((whole == row[0]).any(axis=1))[0]) for row in part]
 
 
+def _write(path, latitudes, variables, names=("lat", "lon")) -> None:
+    """A file with these latitudes, from the north, and 36 longitudes.
+
+    Args:
+        path: The file.
+        latitudes: The labels of the rows.
+        variables: The cells by name, with two dimensions or with `t` before them. -999 is none.
+        names: What the rows and the columns are called.
+    """
+    store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
+    root = store.GetRootGroup()
+    number = gdal.ExtendedDataType.Create(gdal.GDT_Float64)
+    dims = [root.CreateDimension("t", None, None, 2)]
+    for name, labels, unit in zip(
+        names, (latitudes, np.arange(36) * 10.0), ("degrees_north", "degrees_east")
+    ):
+        dims.append(root.CreateDimension(name, None, None, labels.size))
+        array = root.CreateMDArray(name, dims[-1:], number)
+        array.SetUnit(unit)
+        array.Write(labels)
+    for name, cells in variables.items():
+        array = root.CreateMDArray(name, dims[-cells.ndim :], number)
+        array.SetNoDataValueDouble(-999.0)
+        array.Write(cells)
+
+
 class TestThePlaceOfTheRows:
     """The step is the mean one, so that the first and the last row are both in place."""
 
@@ -97,6 +123,13 @@ class TestTheLatitudesOfAResult:
             made.get_dimension_values(name), latitudes, atol=1e-6
         )
 
+    def test_an_axis_that_only_its_units_make_a_latitude(self, tmp_path, latitudes):
+        """It keeps its name in the result of `isel`, and the units that say what it is."""
+        path = tmp_path / "named.nc"
+        _write(path, latitudes, {"a": np.zeros((2, 128, 36))}, names=("lat_2", "lon_2"))
+        made = NetCDF.read_file(path).isel(t=0)
+        np.testing.assert_allclose(made.get_dimension_values("lat_2"), latitudes)
+
     def test_some_rows(self, store, latitudes):
         """They are where the step puts them, as those of the variable cut alone: on one grid with it."""
         box = {"bbox": (-1.0, 20.0, 360.0, 60.0), "epsg": 4326}
@@ -126,34 +159,17 @@ def test_a_variable_beside_a_shorter_one_keeps_its_place(
     tmp_path, latitudes, to_a_file
 ):
     """The crop trims `a`, which has no data at the poles. The rows of `b` are then not called `y`."""
-    path = tmp_path / "two.nc"
-    store = gdal.GetDriverByName("netCDF").CreateMultiDimensional(str(path))
-    root, number = store.GetRootGroup(), gdal.ExtendedDataType.Create(gdal.GDT_Float64)
-    axes = {
-        "lat": (latitudes, "degrees_north"),
-        "lon": (np.arange(36) * 10.0, "degrees_east"),
-    }
-    dims = []
-    for name, (labels, unit) in axes.items():
-        dims.append(root.CreateDimension(name, None, None, labels.size))
-        array = root.CreateMDArray(name, dims[-1:], number)
-        array.SetUnit(unit)
-        array.Write(labels)
     cells = np.repeat(latitudes[:, None], 36, axis=1)
-    for name in ("a", "b"):
-        array = root.CreateMDArray(name, dims, number)
-        array.SetNoDataValueDouble(-999.0)
-        array.Write(
-            np.where(np.abs(cells) > 85, -999.0, cells) if name == "a" else cells
-        )
-    del store, root, dims, array
+    polar = np.where(np.abs(cells) > 85, -999.0, cells)
+    _write(tmp_path / "two.nc", latitudes, {"a": polar, "b": cells})
     to = {"path": tmp_path / "crop.nc"} if to_a_file else {}
-    made = NetCDF.read_file(path).crop(bbox=(-5, -90, 355, 90), epsg=4326, **to)
+    made = NetCDF.read_file(tmp_path / "two.nc").crop(
+        bbox=(-5, -90, 355, 90), epsg=4326, **to
+    )
     b = made.get_variable("b")
     assert (made.get_variable("a").rows, b.rows) == (122, 128)
-    assert b.geotransform == pytest.approx(
-        (-5.0, 10.0, 0.0, 89.628, 0.0, -1.40044), abs=1e-3
-    )
+    expected = (-5.0, 10.0, 0.0, 89.628, 0.0, -1.40044)
+    assert b.geotransform == pytest.approx(expected, abs=1e-3)
     part = b.crop(bbox=(0, 30, 50, 60), epsg=4326).read_array()
     assert 29.0 < part.min() < part.max() < 61.0
 
