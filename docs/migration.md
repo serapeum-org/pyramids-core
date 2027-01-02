@@ -1568,6 +1568,17 @@ wants an `=` with something before it, and says so in the same words, such as `-
 `raster contour`, and `--n` and `--step` of `raster advanced transect`. The command line had to name one of them in any
 case, so a configured one could only get in its way.
 
+**The collection verbs that combine the same cell of every raster refuse a mixed stack**
+([#2194](https://github.com/serapeum-org/pyramids-core/issues/2194)). `pyramids collection reduce`, `resample`,
+the `analytics` group, `export netcdf` and `export zarr` now exit 1 when the rasters are not all on one grid,
+naming the file and the reason, where they used to add cell to cell and write a result with the grid of the
+first raster. Bring the files to one grid first with `pyramids collection align`, or keep them apart. `merge`,
+`align`, `reproject`, `crop`, `clip`, `export file` and `export cog` are unchanged. The Python default,
+`DatasetCollection.from_files(validate=False)`, is unchanged too.
+
+**`pyramids collection info` reports `same_grid`.** A new field in its output, `null` for `--source zarr` and
+`--source archive`.
+
 **`nc info` prints the bounds of the variables**
 ([#2192](https://github.com/serapeum-org/pyramids-core/issues/2192)). It used to print the box of a placeholder of
 512 x 512 cells, whatever the size of the grid. A file without a gridded variable now has `bounds: None`, which is

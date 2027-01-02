@@ -158,6 +158,12 @@ pyramids collection crop [-h] [--source {files,zarr,archive}] [--member-glob MEM
 
 summarize a raster stack
 
+Every field but `rasters` and `same_grid` describes the first raster. `same_grid` says whether the others are on
+its grid; it is `null` for `--source zarr` and `--source archive`, which the check does not reach. The verbs that
+combine the same cell of every raster — `reduce`, `resample`, the `analytics` group, `export netcdf` and
+`export zarr` — refuse a stack whose `same_grid` is `false`. `merge`, `align`, `reproject`, `crop`, `clip`,
+`export file` and `export cog` are made for rasters that differ, and accept it.
+
 ```text
 pyramids collection info [-h] [--source {files,zarr,archive}] [--member-glob MEMBER_GLOB] [--date-format DATE_FORMAT] [--json] glob
 ```

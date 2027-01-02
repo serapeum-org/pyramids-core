@@ -56,6 +56,7 @@ from pyramids._cli_shared import (
     refuse_non_empty_dir,
     validate_index_pattern,
 )
+from pyramids.base._errors import AlignmentError
 from pyramids.base._reductions import COUNTING_REDUCERS, REDUCERS
 from pyramids.base._resampling import (
     DEFAULT_RESAMPLING,
@@ -105,23 +106,33 @@ _HELP_SOURCE_PATH = (
 )
 
 
-def _open_collection(args: argparse.Namespace) -> DatasetCollection:
-    """Open a :class:`DatasetCollection` from the source named by ``args``.
+def _open_collection(
+    args: argparse.Namespace, *, same_grid: bool = False
+) -> DatasetCollection:
+    """Open a `DatasetCollection` from the source named by `args`.
 
-    The ``--source`` option selects the opener: ``files`` (the default — the
-    positional ``glob`` is a glob or directory of co-registered rasters), ``zarr``
-    (the positional is a Zarr store), or ``archive`` (the positional is a zip/tar
-    whose members matching ``--member-glob`` are read).
+    The `--source` option selects the opener: `files` (the default — the
+    positional `glob` is a glob or directory of co-registered rasters), `zarr`
+    (the positional is a Zarr store), or `archive` (the positional is a zip/tar
+    whose members matching `--member-glob` are read).
 
     Args:
-        args: Parsed args carrying ``glob`` and, optionally, ``source`` /
-            ``member_glob``.
+        args: Parsed args carrying `glob` and, optionally, `source` /
+            `member_glob`.
+        same_grid: Refuse rasters that are not all on one grid. For a verb that
+            combines the same cell of every raster, such as `reduce`, a file from
+            another tile or CRS is added to the rest without an error and the
+            result keeps the grid of the first one (#2194). It reads the header of
+            every file, not its cells. Only `--source files` is checked: a Zarr
+            store is already one cube, and `from_archive` takes no such argument.
 
     Returns:
         DatasetCollection: The assembled stack.
 
     Raises:
-        ValueError: ``--source files`` and the pattern matched no rasters.
+        ValueError: `--source files` and the pattern matched no rasters.
+        pyramids.base._errors.AlignmentError: `same_grid` is set and a raster does
+            not share the first one's shape, dtype, geotransform or CRS.
     """
     source = getattr(args, "source", "files")
     pattern = args.glob
@@ -137,9 +148,34 @@ def _open_collection(args: argparse.Namespace) -> DatasetCollection:
         if not paths:
             raise ValueError(f"no rasters matched {pattern!r}")
         coll = DatasetCollection.from_files(
-            paths, date_format=getattr(args, "date_format", None)
+            paths,
+            date_format=getattr(args, "date_format", None),
+            validate=same_grid,
         )
     return coll
+
+
+def _shares_one_grid(args: argparse.Namespace) -> bool | None:
+    """Whether every raster of the stack is on one grid, without refusing it.
+
+    What `_open_collection(same_grid=True)` enforces, reported as a value, so
+    `info` can say that a stack is mixed instead of ending the command.
+
+    Args:
+        args: Parsed args carrying `glob` and, optionally, `source`.
+
+    Returns:
+        bool | None: `True` or `False` for `--source files`, and `None` for the
+            other sources, which the check does not reach.
+    """
+    shares: bool | None = None
+    if getattr(args, "source", "files") == "files":
+        try:
+            _open_collection(args, same_grid=True)
+            shares = True
+        except AlignmentError:
+            shares = False
+    return shares
 
 
 def _resolve_times(args: argparse.Namespace, coll: DatasetCollection) -> Any:
@@ -177,11 +213,16 @@ def _resolve_times(args: argparse.Namespace, coll: DatasetCollection) -> Any:
 def _cmd_collection_info(args: argparse.Namespace) -> int:
     """Handle ``pyramids collection info`` — summarise a temporal raster stack.
 
+    Every field but `rasters` and `same_grid` describes the first raster. `same_grid`
+    says whether the others are on its grid, and is `None` for a source this does not
+    reach; a mixed stack is reported rather than refused, because naming it is what the
+    command is for.
+
     Args:
-        args: Parsed args with ``glob``, ``source``, ``member_glob``, ``json``.
+        args: Parsed args with `glob`, `source`, `member_glob`, `json`.
 
     Returns:
-        int: ``0`` on success.
+        int: `0` on success.
     """
     coll = _open_collection(args)
     base = coll.base
@@ -192,6 +233,7 @@ def _cmd_collection_info(args: argparse.Namespace) -> int:
         "cell_size": json_safe(float(base.cell_size)),
         "rows": base.rows,
         "columns": base.columns,
+        "same_grid": _shares_one_grid(args),
         "time": None if time_axis is None else [str(value) for value in time_axis],
     }
     if args.json:
@@ -212,7 +254,7 @@ def _cmd_collection_stats(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
-    coll = _open_collection(args)
+    coll = _open_collection(args, same_grid=True)
     # The reducers return an ndarray on the stack's shared grid; re-attach the
     # base raster's georeferencing so the result is writable (shape is already
     # (bands, rows, cols), the layout from_array expects).
@@ -249,7 +291,7 @@ def _cmd_collection_resample(args: argparse.Namespace) -> int:
     refuse_non_empty_dir(args.output, args.overwrite)
     # Validate --pattern before opening/reducing anything (only {i} is bound here).
     validate_index_pattern(args.pattern)
-    coll = _open_collection(args)
+    coll = _open_collection(args, same_grid=True)
     times = _resolve_times(args, coll)
     windows = coll.resample(
         times, freq=args.freq, op=args.op, skipna=args.skipna, q=args.q
@@ -350,7 +392,7 @@ def _cmd_collection_to_netcdf(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
-    coll = _open_collection(args)
+    coll = _open_collection(args, same_grid=True)
     coll.to_netcdf(args.output, time_dim=args.time_dim, var_per_band=args.var_per_band)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -367,7 +409,7 @@ def _cmd_collection_to_zarr(args: argparse.Namespace) -> int:
         int: ``0`` on success.
     """
     refuse_existing(args.output, args.overwrite)
-    coll = _open_collection(args)
+    coll = _open_collection(args, same_grid=True)
     with needs_lazy_backend():
         coll.to_zarr(args.output, mode=args.mode)
     info_print(args, f"wrote {args.output}")
@@ -619,7 +661,7 @@ def _write_raster(
         int: `0` on success.
     """
     refuse_existing(args.output, args.overwrite)
-    result = build(_open_collection(args))
+    result = build(_open_collection(args, same_grid=True))
     result.io.to_file(args.output)
     info_print(args, f"wrote {args.output}")
     return 0
@@ -639,7 +681,7 @@ def _write_stack(
         int: `0` on success.
     """
     refuse_non_empty_dir(args.output, args.overwrite)
-    result = build(_open_collection(args))
+    result = build(_open_collection(args, same_grid=True))
     result.to_file(args.output, driver=args.driver)
     info_print(args, f"wrote {args.output}")
     return 0
