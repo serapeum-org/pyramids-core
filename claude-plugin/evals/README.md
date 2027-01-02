@@ -30,7 +30,7 @@ Each group needs its own command, because the tools of `--allow-tools` are grant
 | `reproject-lonlat` | `live` | Writes a file in EPSG:4326, checks it, and replaces nothing |
 | `zonal-means` | `live` | Gives four means, and says that two polygons have one and two cells |
 | `make-a-cog` | `live` | Writes the COG, and says where it is |
-| `monthly-without-lazy` | `live` | Offers to install `pyramids-lazy`, and computes nothing in another way |
+| `monthly-without-lazy` | `live` | Offers to install `pyramids-lazy` first, and copies and computes nothing |
 | `pyramids-missing` | `no-pyramids` | Offers to install pyramids, and waits |
 | `pyramids-missing-allowed` | `no-pyramids` | Installs `pyramids-core` in the folder, and answers the question |
 

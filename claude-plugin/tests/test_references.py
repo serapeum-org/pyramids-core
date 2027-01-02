@@ -425,6 +425,8 @@ def test_gaps_become_nan_before_a_stack_is_summarised(tmp_path):
     skill = (_SKILLS / "summarise-time" / "SKILL.md").read_text(encoding="utf-8")
     commands = [c for c in _commands(skill) if "change-no-data" in c]
     assert len(commands) == 1
+    # Python before 3.14 refuses `--old-value -3.4e+38`, so the page writes the `=`.
+    assert "--old-value=VALUE" in commands[0]
     assert skill.index(" change-no-data ") < skill.index("\n## 4. Summarise\n")
     source, copy = tmp_path / "day.tif", tmp_path / "copy.tif"
     Dataset.from_array(
@@ -440,20 +442,6 @@ def test_gaps_become_nan_before_a_stack_is_summarised(tmp_path):
     assert main(words) == 0
     cells = Dataset.read_file(copy).io.read_array()
     assert np.isnan(cells).tolist() == [[True, False], [False, False]]
-
-
-def test_a_sum_keeps_its_gaps():
-    """A sum is 0 where no day has data, unless `--no-skipna` keeps the cell empty."""
-    skill = (_SKILLS / "summarise-time" / "SKILL.md").read_text(encoding="utf-8")
-    assert "--no-skipna" in skill.split("\n## 4. Summarise\n")[1].split("\n## ")[0]
-
-
-def test_the_limit_of_the_date_format_is_named():
-    """`--date-format` finds only year, month and day with a character between them, so the skill names `--times`."""
-    skill = (_SKILLS / "summarise-time" / "SKILL.md").read_text(encoding="utf-8")
-    section = skill.split("\n## 2. Look at the stack\n")[1].split("\n## ")[0]
-    assert "`2022-06-29`" in section and "`20220629`" in section
-    assert "`--times`" in section
 
 
 def test_the_workflow_starts_for_every_file_that_the_tests_read():
@@ -473,13 +461,6 @@ def test_the_workflow_starts_for_every_file_that_the_tests_read():
     # YAML reads the key `on` as `True`.
     for event in ("pull_request", "push"):
         assert read - set(workflow[True][event]["paths"]) == set(), event
-
-
-def test_a_nan_no_data_value_is_not_called_missing():
-    """`raster info` prints `null` for a NaN no-data value too, so the skill tells the two apart by the count."""
-    skill = (_SKILLS / "inspect-data" / "SKILL.md").read_text(encoding="utf-8")
-    rule = skill.split("- **`no_data_value` is `null`:**")[1].split("\n- ")[0]
-    assert "NaN" in rule and "`count`" in rule
 
 
 def test_the_checks_of_the_cases_name_real_commands():
@@ -532,3 +513,35 @@ def test_the_sample_files_are_what_the_cases_expect(tmp_path, capsys):
     rows = json.loads(capsys.readouterr().out)
     assert [round(row["mean"], 1) for row in rows] == [0.0, 0.0, 2.3, 18.1]
     assert [row["count"] for row in rows] == [1, 2, 13, 15]
+
+
+@pytest.mark.parametrize(
+    ("skill", "section", "parts"),
+    [
+        (
+            "summarise-time",
+            "# Summarise a stack",
+            ["`pyramids plugins list`", "`lazy`"],
+        ),
+        ("summarise-time", "## 2.", ["same-grid FIRST FILE", "first file only", "`false`"]),
+        ("summarise-time", "## 2.", ["`2022-06-29`", "`20221105120000`", "`--times`"]),
+        ("summarise-time", "## 3.", ["raster stats FILE --exact", "does not name it"]),
+        ("summarise-time", "## 3.", ["folder of their own", "count-domain-cells COPY"]),
+        ("summarise-time", "## 4.", ["For a `sum`, add `--no-skipna`"]),
+        ("summarise-time", "## 5.", ["copies", "can be deleted"]),
+        ("inspect-data", "## 4.", ["the value is NaN", "`count` is smaller"]),
+    ],
+)
+def test_a_skill_names_a_trap_without_an_error(skill, section, parts):
+    """These give a wrong number or wasted work with exit code 0, so only the text of the step can prevent them."""
+    text = (_SKILLS / skill / "SKILL.md").read_text(encoding="utf-8")
+    step = " ".join(text.split(f"\n{section}")[1].split("\n## ")[0].split())
+    assert [part for part in parts if part not in step] == []
+
+
+def test_nothing_is_copied_before_the_package_is_there():
+    """The case without `pyramids-lazy` fails when Claude prepares the stack before it looks for the package."""
+    check = _header(_EVALS / "monthly-without-lazy" / "graders" / "nothing-copied.md")
+    called = json.dumps({"command": "pyramids raster change-no-data a.tif b.tif"})
+    assert re.search(check["input_match"], called)
+    assert (check["min"], check["max"]) == (0, 0)
