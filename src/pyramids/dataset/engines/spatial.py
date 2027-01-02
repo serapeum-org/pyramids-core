@@ -207,7 +207,8 @@ class _Spatial(_Engine["Dataset"]):
         variable, all that is made from the variable gets it. The container and its other
         variables keep theirs.
 
-        The cells are neither changed nor read. Use `to_crs` to move them to another CRS.
+        The cells do not change. Use `to_crs` to move them to another CRS. They are not read
+        either, but for a NetCDF variable that uses a dimension twice, as `(time, level, level)`.
 
         Args:
             crs (str | None):

@@ -1612,6 +1612,9 @@ made.get_dimension_values("lat_4")                   # the rows that it describe
 
 So look for `lat_bnds` of a result on `lat_4`, and not on `lat`. The same goes for `lon`, and for `y` and `x`.
 
+If the latitudes name `lat_bnds` as their bounds, the result knows it as such again, as the source does. It is then no
+longer in `variable_names`, nor in `variables`. Use `made.get_variable("lat_bnds")`, which works in both versions.
+
 **The result of an operation along a dimension says what its variables are.** `isel`, `reduce`, `cumsum`, `concat` and
 the others dropped the `units`, the `long_name` and the other attributes of every variable of a store, and all but the
 selections did so for a single variable ([#2152](https://github.com/serapeum-org/pyramids-core/issues/2152)). They are
@@ -1640,7 +1643,8 @@ it away from all of them. A store whose axes are in degrees still reads as EPSG:
 object only. A copy, `t + 1`, `astype`, a GeoTIFF and others came without a CRS, or with the one of the file, and
 `t.epsg = 32636` did nothing ([#2176](https://github.com/serapeum-org/pyramids-core/issues/2176)). All have it now, and
 `t.crs` gives the WKT. `t.spatial.set_crs(crs="")` takes the CRS away, also from a variable whose axes are in degrees.
-The cells are not read for it, and the store and its other variables stay as they are.
+The store and its other variables stay as they are. The cells are not read for it, but for a variable that uses a
+dimension twice.
 
 **Two axes of one name are only joined when they have the same labels.** With `depth = [1, 2]` in the group `a` and
 `depth = [8, 9]` in `b`, a result had both series on `[1, 2]`, for only dates were compared
