@@ -540,6 +540,22 @@ def test_a_skill_names_a_trap_without_an_error(skill, section, parts):
     assert [part for part in parts if part not in step] == []
 
 
+@pytest.mark.parametrize("skill", sorted(_DATA_SKILLS))
+def test_an_option_on_its_own_exists(skill):
+    """An option that a page names without its command belongs to one of the commands on that page."""
+    pages = sorted((_SKILLS / skill).glob("**/*.md"))
+    text = "".join(page.read_text(encoding="utf-8") for page in pages)
+    known = set()
+    for command in _commands(text):
+        parser = _parser()
+        for word in shlex.split(command)[1:]:
+            parser = _groups(parser).get(word, parser)
+        known |= set(parser._option_string_actions)
+    named = set(re.findall(r"`(--[a-z][a-z-]*)", text))
+    assert named
+    assert named - known == set()
+
+
 def test_nothing_is_copied_before_the_package_is_there():
     """The case without `pyramids-lazy` fails when Claude prepares the stack before it looks for the package."""
     check = _header(_EVALS / "monthly-without-lazy" / "graders" / "nothing-copied.md")
