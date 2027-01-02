@@ -131,8 +131,10 @@ time:
 | `collection.var(skipna=True)`       | Element-wise variance                   |
 
 Each returns a `numpy.ndarray` of shape `(B, R, C)` after a single
-`.compute()`. `skipna=True` (the default) routes to the `nan*` dask
-variant.
+`.compute()`. `skipna=True` (the default) leaves out the gaps: NaN, and
+the no-data number that a band declares. A cell without any value is
+NaN. `cube.data` shows the number as the files hold it, so a reduction
+that you write on it has to mask the number itself.
 
 ```python
 cube = DatasetCollection.from_files(files)

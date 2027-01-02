@@ -66,7 +66,7 @@ class TestReduceDispatch:
             collection_mod, "_grouped_reduce_time", fake_grouped, raising=True
         )
         monkeypatch.setattr(
-            type(coll), "data", property(lambda self: "CUBE"), raising=False
+            type(coll), "_time_cube", lambda self, *, nan_gaps: "CUBE", raising=True
         )
         result = coll.reduce("median")
         assert np.asarray(result.io.read_array()).ravel().tolist() == [
@@ -112,7 +112,7 @@ class TestReduceDispatch:
             collection_mod, "_grouped_reduce_time", fake_grouped, raising=True
         )
         monkeypatch.setattr(
-            type(coll), "data", property(lambda self: "CUBE"), raising=False
+            type(coll), "_time_cube", lambda self, *, nan_gaps: "CUBE", raising=True
         )
         result = coll.reduce("trend", ["2000", "2001", "2002"])
         assert np.asarray(result.io.read_array()).ravel().tolist() == [

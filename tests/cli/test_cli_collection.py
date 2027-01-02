@@ -834,3 +834,42 @@ class TestCollectionPlotParity:
         assert main(["collection", "animate", self._stack(tmp_path), out]) == 0
         assert Path(out).exists()
         assert Path(out).stat().st_size > 0
+
+
+class TestReductionsSkipTheGaps:
+    """`collection reduce` and `collection resample` leave the no-data number out (#2193)."""
+
+    pytestmark = pytest.mark.lazy
+
+    @pytest.fixture
+    def rain(self, tmp_path) -> str:
+        """Two days of rain: the second cell has a gap on one of them, the third on both."""
+        geo_ref = GeoReference(top_left_corner=(0, 1), cell_size=1.0, epsg=32618)
+        for day, cells in enumerate([[1, 1, -9999], [10, -9999, -9999]], start=1):
+            Dataset.from_array(
+                np.array([cells], dtype="float32"), no_data_value=-9999, geo_ref=geo_ref
+            ).io.to_file(tmp_path / f"rain_2022060{day}.tif")
+        return str(tmp_path / "rain_*.tif")
+
+    @pytest.mark.parametrize(
+        ("command", "options", "written"),
+        [
+            ("reduce", ["--reduce", "sum"], "june.tif"),
+            (
+                "resample",
+                ["--date-format", "%Y%m%d", "--freq", "1MS", "--op", "sum"],
+                "june/window_0.tif",
+            ),
+        ],
+    )
+    def test_writes_the_cells_of_the_python_call(
+        self, rain, tmp_path, command, options, written
+    ):
+        """The third cell is a gap in the file, and the file declares it."""
+        if command == "resample":
+            options = [*options, "--pattern", "window_{i}.tif"]
+        out = tmp_path / written.split("/")[0]
+        assert main(["collection", command, rain, str(out), *options]) == 0
+        result = Dataset.read_file(tmp_path / written)
+        np.testing.assert_array_equal(result.io.read_array(), [[11.0, 1.0, np.nan]])
+        assert np.isnan(result.no_data_value[0])
