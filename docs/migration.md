@@ -245,6 +245,11 @@ without resampling. A rotated raster beside north-up ones used to be left out of
 and is now resampled onto their grid. Check a mosaic that was built from such a mix: it was missing data
 ([#2009](https://github.com/serapeum-org/pyramids-core/issues/2009)).
 
+**Shapes made from a raster without a CRS have none either.** `vector.to_polygons`, `vector.contour` and
+`analysis.footprint` labelled them EPSG:4326, whatever the coordinates were, so a reprojection of them gave wrong or
+infinite coordinates without an error. If the code after them needs a CRS, declare it first on the raster with
+`spatial.set_crs` ([#2175](https://github.com/serapeum-org/pyramids-core/issues/2175)).
+
 **`merge_rasters` leaves no source out.** A raster that stores its southernmost row first (south-up) used to be left out
 of the mosaic, with only a GDAL warning, or to raise when it was alone. It is merged now, and the mosaic is north-up.
 `method="first"` and `method="last"` also left out a source whose bands differ from those of the others in number, data

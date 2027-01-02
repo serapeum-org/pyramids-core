@@ -1267,3 +1267,50 @@ class TestMaskTouch:
         mask = GeoDataFrame(geometry=[box(0.6, 0.6, 2.4, 2.4)], crs=4326)
         cropped = self._sources()["raster"].spatial.crop(mask)
         assert cropped.io.read_array().tolist() == [[10.0]]
+
+
+class TestShapesOfARasterWithoutACrs:
+    """`to_polygons`, `contour` and `footprint` said EPSG:4326 for a raster that has no CRS."""
+
+    METRES = (500000.0, 10.0, 0.0, 4000000.0, 0.0, -10.0)
+    CALLS = {
+        "to_polygons": lambda raster: raster.vector.to_polygons(),
+        "to_polygons of a list": lambda raster: raster.vector.to_polygons([0]),
+        "contour": lambda raster: raster.vector.contour(interval=1),
+        "footprint": lambda raster: raster.analysis.footprint(),
+    }
+
+    @staticmethod
+    def _raster(crs=None):
+        geo_ref = GeoReference(geo=TestShapesOfARasterWithoutACrs.METRES, epsg=None)
+        values = np.array([[1, 1], [2, 3]], dtype="int32")
+        raster = Dataset.from_array(values, geo_ref=geo_ref)
+        if crs is not None:
+            raster.spatial.set_crs(crs=crs)
+        return raster
+
+    @pytest.mark.parametrize("call", CALLS)
+    def test_the_shapes_have_no_crs_either(self, call):
+        """The coordinates are metres, so a label of degrees makes a reprojection give `inf`."""
+        shapes = self.CALLS[call](self._raster())
+        assert shapes.crs is None
+        assert shapes.total_bounds.tolist()[0] == 500000.0
+
+    @pytest.mark.parametrize("call", CALLS)
+    def test_a_crs_with_an_epsg_code_is_passed_on(self, call):
+        """The label is only dropped when there is nothing to say."""
+        utm = Dataset.from_array(
+            np.array([[1, 1], [2, 3]], dtype="int32"),
+            geo_ref=GeoReference(geo=self.METRES, epsg=32636),
+        )
+        assert self.CALLS[call](utm).crs.to_epsg() == 32636
+
+    @pytest.mark.parametrize("call", CALLS)
+    def test_a_crs_without_an_epsg_code_is_passed_on(self, call):
+        """GeoJSON cannot name such a CRS, so it comes from the layer."""
+        orthographic = "+proj=ortho +lat_0=40 +lon_0=30 +datum=WGS84 +units=m +no_defs"
+        wkt = gpd.GeoSeries([], crs=orthographic).crs.to_wkt()
+        shapes = self.CALLS[call](self._raster(crs=wkt))
+        assert shapes.crs is not None
+        assert shapes.crs.to_epsg() is None
+        assert shapes.crs.coordinate_operation.method_name == "Orthographic"

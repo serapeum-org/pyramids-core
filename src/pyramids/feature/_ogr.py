@@ -369,7 +369,7 @@ def _read_geojson_bytes(data: bytes, ds: ogr.DataSource | gdal.Dataset) -> GeoDa
     """Parse GDAL's GeoJSON output, surviving a CRS pyproj cannot look up.
 
     GDAL names the CRS in the GeoJSON as an authority URN
-    (``urn:ogc:def:crs:EPSG::10857``), and geopandas resolves that URN through pyproj.
+    (`urn:ogc:def:crs:EPSG::10857`), and geopandas resolves that URN through pyproj.
     When the code lives in GDAL's PROJ database but not pyproj's, the read raises
     before any geometry is returned — so `to_polygons` and `footprint` failed on
     exactly the rasters issue #943 is about, even though the CRS is fine and GDAL
@@ -377,13 +377,14 @@ def _read_geojson_bytes(data: bytes, ds: ogr.DataSource | gdal.Dataset) -> GeoDa
 
     The mirror-image failure is quieter and worse. When GDAL cannot express the CRS
     as a URN at all — an orthographic or Robinson grid, anything with no authority
-    code — it writes *no* ``crs`` member, and nothing raises: GeoJSON's default is
+    code — it writes *no* `crs` member, and nothing raises: GeoJSON's default is
     CRS84, so the frame comes back carrying metre coordinates labelled **WGS 84**.
-    A wrong CRS that reads as valid is harder to notice than a crash.
+    A wrong CRS that reads as valid is harder to notice than a crash. A layer that
+    has no CRS at all is written the same way, and came back labelled WGS 84 too.
 
     Both are answered the same way: the source layer's own WKT is authoritative, so
-    it is attached whenever it is available, rather than trusting what survived the
-    GeoJSON round trip. The ``crs``-member removal below remains only for the case
+    the frame gets it, or no CRS when the layer has none, rather than what survived
+    the GeoJSON round trip. The `crs`-member removal below remains only for the case
     where the read raises before returning any geometry at all.
 
     Args:
@@ -391,7 +392,8 @@ def _read_geojson_bytes(data: bytes, ds: ogr.DataSource | gdal.Dataset) -> GeoDa
         ds: The source datasource, consulted for its layer's authoritative WKT.
 
     Returns:
-        GeoDataFrame: The parsed features, carrying the source CRS.
+        GeoDataFrame: The parsed features, with the CRS of the source layer, or without
+        one when the layer has none.
     """
     source_wkt = _source_layer_wkt(ds)
     try:
@@ -408,9 +410,9 @@ def _read_geojson_bytes(data: bytes, ds: ogr.DataSource | gdal.Dataset) -> GeoDa
             document.pop("crs", None)
             stripped = json.dumps(document).encode("utf-8")
         gdf = gpd.read_file(io.BytesIO(stripped))
-    if source_wkt:
-        gdf = gdf.set_crs(crs_from_user_input(source_wkt), allow_override=True)
-    return gdf
+    # `None` for a layer without a CRS: the read labelled its coordinates WGS 84.
+    layer_crs = crs_from_user_input(source_wkt) if source_wkt else None
+    return gdf.set_crs(layer_crs, allow_override=True)
 
 
 @contextmanager
