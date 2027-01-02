@@ -244,14 +244,16 @@ class TestMaskWithoutCRS:
         in_degrees = _mask(self.AREA, crs=32636).to_crs(4326)
         assert self._utm().spatial.crop(in_degrees, touch=touch).shape == (1, 3, 3)
         unlabelled = in_degrees.set_crs(None, allow_override=True)
+        spatial = self._utm().spatial
         with pytest.raises(ValueError, match="no valid pixels.*The mask has no CRS"):
-            self._utm().spatial.crop(unlabelled, touch=touch)
+            spatial.crop(unlabelled, touch=touch)
 
     def test_a_mask_with_a_crs_gets_no_such_hint(self):
         """The hint is for a CRS that was not given."""
         elsewhere = _mask(box(1, 1, 2, 2), crs=32636)
+        spatial = self._utm().spatial
         with pytest.raises(ValueError) as refusal:
-            self._utm().spatial.crop(elsewhere)
+            spatial.crop(elsewhere)
         assert "no valid pixels" in str(refusal.value)
         assert "has no CRS" not in str(refusal.value)
 

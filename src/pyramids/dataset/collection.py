@@ -755,11 +755,7 @@ def _agree_on_one_sentinel(datasets: list[Dataset]) -> None:
     """
     if len(datasets) < 2:
         return
-    masked = [counted_cells(ds.raster) is not None for ds in datasets]
-    if any(masked) and not all(masked):
-        for index, dataset in enumerate(datasets):
-            if not masked[index]:
-                datasets[index] = _marked_by_a_mask(dataset)
+    _mask_all_or_none(datasets)
     declared = [ds.no_data_value for ds in datasets]
     if any(value is None for row in declared for value in row):
         return
@@ -801,6 +797,19 @@ def _agree_on_one_sentinel(datasets: list[Dataset]) -> None:
             array[is_stored_no_data(array, fill)] = agreed
             dataset.io.write_array(array, band=band)
             dataset.bands._change_no_data_value_attr(band, dtype.type(agreed))
+
+
+def _mask_all_or_none(datasets: list[Dataset]) -> None:
+    """Give every timestep a mask when one of them has one, in place.
+
+    Args:
+        datasets: One `Dataset` per timestep. See :func:`_agree_on_one_sentinel`.
+    """
+    masked = [counted_cells(ds.raster) is not None for ds in datasets]
+    if any(masked):
+        for index, dataset in enumerate(datasets):
+            if not masked[index]:
+                datasets[index] = _marked_by_a_mask(dataset)
 
 
 def _marked_by_a_mask(dataset: Dataset) -> Dataset:

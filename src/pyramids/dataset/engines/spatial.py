@@ -590,7 +590,7 @@ class _Spatial(_Engine["Dataset"]):
                     yRes=y_res,
                     outputBounds=bbox,
                     multithread=multithread,
-                    dstNodata=(None if fills is None else self._warp_nodata(fills)),
+                    dstNodata=self._warp_nodata(fills),
                     dstAlpha=masked,
                 ),
                 error_message="GDAL could not reproject the dataset.",
@@ -1714,7 +1714,7 @@ class _Spatial(_Engine["Dataset"]):
             dst_obj._no_data_value[index] = fill
 
     @staticmethod
-    def _warp_nodata(fills: list) -> str:
+    def _warp_nodata(fills: list | None) -> str | None:
         """Render per-band fills for `gdal.WarpOptions(dstNodata=...)`.
 
         The binding stringifies whatever it is given, so a Python list would
@@ -1728,19 +1728,19 @@ class _Spatial(_Engine["Dataset"]):
         faithfully would not have saved it.
 
         Args:
-            fills: One fill value per band.
+            fills: One fill value per band, or `None` for a warp that gets none.
 
         Returns:
-            str: The `-dstnodata` argument.
+            str | None: The `-dstnodata` argument, or `None` to leave it out.
         """
         rendered = []
-        for fill in fills:
+        for fill in fills or ():
             if np.issubdtype(np.asarray(fill).dtype, np.integer):
                 rendered.append(str(int(fill)))
             else:
                 value = float(fill)
                 rendered.append("nan" if np.isnan(value) else repr(value))
-        return " ".join(rendered)
+        return " ".join(rendered) or None
 
     def _apply_mask_nodata(
         self,
@@ -2896,7 +2896,7 @@ class _Spatial(_Engine["Dataset"]):
             }
             warp_options = gdal.WarpOptions(
                 format="VRT",
-                dstNodata=(None if fills is None else self._warp_nodata(fills)),
+                dstNodata=self._warp_nodata(fills),
                 outputType=kind,
                 dstAlpha=masked,
                 **cut,

@@ -16,6 +16,7 @@ import pytest
 from osgeo import gdal
 from shapely.geometry import Polygon, box
 
+from pyramids.base._errors import NoDataValueError
 from pyramids.dataset import Dataset, DatasetCollection, GeoReference
 from pyramids.dataset._mask import give_mask
 from pyramids.netcdf import NetCDF
@@ -150,7 +151,8 @@ class TestAWarpOfABandThatUsesEveryValue:
         )
         assert warped.no_data_value == (None,) * bands
         assert warped.raster.GetRasterBand(1).GetMaskFlags() == gdal.GMF_PER_DATASET
-        assert masked.any() and not masked.all()
+        assert masked.any()
+        assert not masked.all()
         assert (values[masked] == 0).all()
         assert masked[0].sum() * bands == masked.sum()
 
@@ -409,11 +411,9 @@ class TestTheValueOfTheEmptyCells:
 
     def test_the_error_names_the_bands_without_a_value(self):
         """A crop with a raster mask cannot fall back on a mask of its own."""
-        with pytest.raises(
-            Exception, match=r"in band 1, 2 of this uint8 raster"
-        ) as refusal:
-            _every_byte(2).spatial._crop_fill_values()
-        assert type(refusal.value).__name__ == "NoDataValueError"
+        spatial = _every_byte(2).spatial
+        with pytest.raises(NoDataValueError, match="in band 1, 2 of this uint8 raster"):
+            spatial._crop_fill_values()
 
     @pytest.mark.parametrize("own, template", [("int16", "uint8"), ("int32", "int16")])
     def test_align_onto_a_type_that_cannot_hold_the_value_gets_a_mask(
