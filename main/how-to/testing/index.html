@@ -8471,7 +8471,10 @@ through <code>docs/examples/conftest.py</code>. A datum shift is then computed w
 for a metre or so when a test compares one with a number.</p>
 <p>A pull request runs Linux with every Python, and Windows with the oldest and the newest. <code>main</code> runs every Python on
 Linux, Windows and macOS. When a job fails on <code>main</code>, or runs out of time, the workflow opens an issue, or adds
-a comment to the open one.</p>
+a comment to the open one. Three scheduled workflows do the same for a scheduled run: the weekly live tests
+(<code>live-tests.yml</code>), the weekly ICU pin check (<code>icu-pin-check.yml</code>) and the daily cache prune (<code>prune-caches.yml</code>).
+Each has its own issue title, and they share the script in <code>report-failure.yml</code>. The weekly <code>pip-audit.yml</code> opens no
+issue.</p>
 <h2 id="the-optional-dependency-groups"><a class="toclink" href="#the-optional-dependency-groups">The optional-dependency groups</a><a class="headerlink" href="#the-optional-dependency-groups" title="Permanent link">#</a></h2>
 <p>pyramids ships a minimal core plus five opt-in extras declared in
 <a href="https://github.com/serapeum-org/pyramids-core/blob/main/pyproject.toml"><code>pyproject.toml</code></a> under
