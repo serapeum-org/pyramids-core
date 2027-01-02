@@ -1,5 +1,85 @@
 ﻿# Change log
 
+## 0.92.0 (2026-12-31)
+
+### BREAKING CHANGE
+
+- a variable that a file stores in another order has a
+ new shape in memory. D-Flow FM salinity is (time, layer, face) instead
+ of (time, face, layer). Files that `to_file` wrote from such variables
+ are wrong and must be written again from the original.
+BREAKING CHANGE: `rasterize_like` no longer takes the first layer of a
+ (layer, face) variable silently, and `to_dataset` with method="linear"
+ no longer accepts a single layer that is stored last. Call
+ `selection.isel_layer(0)` first.
+- a 2D mesh that declares its CRS by an EPSG code now has
+that CRS, so vector input is reprojected to it. A GeoJSON file that
+names no CRS counts as EPSG:4326: a mask, points, zones or stations
+saved in metres that way now select nothing. Save them with their real
+CRS. On such a mesh, `analysis.zonal_stats` raises `ValueError` for
+zones with another EPSG code, and `io.rasterize_like` for a raster
+without a CRS.
+- two kinds of call on a mesh that used to pass now
+raise. `drop_isel` with an index outside the time axis raises
+`IndexError`; it dropped another step instead. `drop_isel`, `isel` and
+`isel_layer` with a true/false mask raise `TypeError`; they read it as
+positions 1 and 0. Pass `np.flatnonzero(mask)` instead.
+- three calls that used to pass now raise `ValueError`.
+`preview` with a negative `max_size` read the raster at its full size;
+pass at least its longer edge instead. `animate` with an `interval`
+below 1 returned an animation, which could be saved with an explicit
+`fps`; pass `interval=1` or leave it out. `to_stac_item` with
+`histogram_bins=-1` left the histogram out with a warning.
+- outlining the data of a mesh with `band` or `max_samples` set in `Footprint` raises `ValueError`
+- `load_resource` on an archive holding several readable
+members now reads the first and warns which ones it skipped, instead of
+extracting and returning the extraction directory `Path`. An archive
+with no readable member still returns the directory. The member chosen
+is the first in sorted order, mirroring the multi-layer vector policy
+where `layer=None` reads the first and warns that others exist.
+
+### Feat
+
+- **dataset**: crop to every touched cell, and resample without a CRS (#2150)
+- **ugrid**: read 1D UGRID files and refuse a missing time step (#2108)
+- **dataset**: honour squeeze=False and add spherical from_points (#2095)
+- **dataset**: find the nearest point on the sphere in from_point_arrays (#2093)
+- **stac**: add option objects and fix items at the 180 meridian (#2053)
+- **dataset**: merge rotated rasters and fix reads of the wrong file (#2014)
+
+### Fix
+
+- skip n in every merge, and name only methods that exist (#2136)
+- **deps**: require pyramids-lazy 0.7.6 so pyarrow opens files on macOS (#2154)
+- **ugrid**: read D-Flow FM layers right and ask for one to rasterise (#2149)
+- **netcdf**: keep the units, names and groups of a store in its results (#2148)
+- **netcdf**: keep the CRS, dates and scalars of a store in its files (#2137)
+- **netcdf**: read reversed variables in parts and label each band axis (#2125)
+- **ugrid**: keep the CRS of a mesh when reading and exporting it (#2120)
+- **netcdf**: read and save reversed and repeated-dimension variables (#2104)
+- **cli,dataset**: refuse bins, max_size, dpi and interval below 1 (#2107)
+- **base**: give concurrent `default_lock(token)` calls one shared mutex (#2109)
+- **stac**: raise a ValueError for a malformed search query (#2105)
+- **netcdf**: read a variable that repeats a dimension without a crash (#2090)
+- **dataset**: keep band names and decode packed tiles in merge_rasters (#2085)
+- **ugrid**: compute contours without pyplot and share mesh code (#2068)
+- **dataset**: stop false zeros in merged mosaics and empty overviews (#2069)
+- **base**: unify remote reads and plugin seams, remove base/_utils.py (#2039)
+- **netcdf**: keep every variable's dates and write every CF grid mapping (#2050)
+- **io,errors**: unify archive detection and complete the error facade (#1988)
+- **docs**: test the lazy and zarr example notebooks in CI (#1876)
+- **base**: consolidate five duplicated base/ primitives and fix the bugs the drift caused (#1983)
+- **stac**: read an Item's bbox and alternate assets the same way everywhere (#1984)
+
+### Refactor
+
+- import at the top of the module, or through the extras helper (#2143)
+- **base**: give the trend, harmonic and hillshade defaults one home (#2132)
+- **base,dataset**: assert SpatialObject, settle merge no-data once (#2126)
+- **cli**: share what every command repeats, and guard it (#2088)
+- **collection**: move the 27 time-axis analytics onto dc.series (#2089)
+- **dataset**: settle engine ownership and guard the accessor surface (#2072)
+
 ## 0.91.0 (2026-12-25)
 
 ### BREAKING CHANGE
