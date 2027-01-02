@@ -1,4 +1,4 @@
-"""Pixel-grid sizing shared by the readers that turn an extent into a shape.
+"""Pixel-grid sizing shared by the readers that turn an extent into a shape, or labels into a step.
 
 `span / resolution`, rounded and floored at one pixel, is the same arithmetic
 wherever a reader decides how many pixels an extent becomes. It lives here
@@ -9,6 +9,47 @@ the HTTP-fetch ceiling those readers apply on top.
 from __future__ import annotations
 
 import math
+from typing import Any
+
+import numpy as np
+
+
+def cell_step(centres: Any) -> float:
+    """The step from one cell to the next that fits a whole axis.
+
+    The steps of a Gaussian grid are not quite equal. With the first one the error adds up from cell
+    to cell, and the far end is about a row off (#2172). The mean one puts both ends in place.
+
+    Args:
+        centres: The coordinate of each cell of a row or a column, two or more.
+
+    Returns:
+        float: The mean step, negative for an axis that descends. It is the first step for an axis
+        that goes up and down, such as longitudes that cross the seam, for its ends say nothing.
+
+    Examples:
+        - The steps of these latitudes are 10, 11 and 12 degrees:
+            ```python
+            >>> from pyramids.base._grid import cell_step
+            >>> cell_step([40.0, 30.0, 19.0, 7.0])
+            -11.0
+
+            ```
+        - Longitudes that cross the seam are 5 degrees apart:
+            ```python
+            >>> from pyramids.base._grid import cell_step
+            >>> cell_step([170.0, 175.0, -180.0, -175.0])
+            5.0
+
+            ```
+    """
+    values = np.asarray(centres, dtype="float64")
+    steps = np.diff(values)
+    if np.all(steps > 0) or np.all(steps < 0):
+        step = (values[-1] - values[0]) / steps.size
+    else:
+        step = steps[0]
+    return float(step)
 
 
 def grid_size(

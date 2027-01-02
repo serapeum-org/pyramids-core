@@ -332,10 +332,11 @@ class TestCoordinateDerivedGeotransform:
         container = NetCDF(_irregular_lon_mdim())
         cube = container.get_variable("v")
         # lon = [1, 2, 4, 8, 16] ascending -> no X flip -> west edge derives from lon[0] = 1.
+        # The cells are as wide as the mean step, 3.75.
         # lat = [1, 2, 3, 4] ascending -> Y flipped   -> north edge derives from lat[-1] = 4.
         assert cube._md_x_flipped is False, "ascending lon must not flip X"
         assert cube._md_y_flipped is True, "ascending lat must flip Y"
-        assert cube.geotransform[0] == pytest.approx(0.5), (
+        assert cube.geotransform[0] == pytest.approx(1 - 3.75 / 2), (
             "west edge should be lon[0] - cell/2"
         )
         assert cube.geotransform[3] == pytest.approx(4.5), (
@@ -347,7 +348,7 @@ class TestCoordinateDerivedGeotransform:
         cube._md_x_flipped = True
         derived = container._coordinate_derived_geotransform(cube)
         assert derived is not None, "a changed anchor must be reported as a new affine"
-        assert derived[0] == pytest.approx(15.5), (
+        assert derived[0] == pytest.approx(16 - 3.75 / 2), (
             "west edge should follow the array, not min(lon)"
         )
 

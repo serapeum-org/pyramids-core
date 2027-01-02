@@ -655,9 +655,9 @@ class _Selection(_Engine["NetCDFBase"]):
         the mask's window from the MDArray when it can prove that equivalent, and otherwise declines
         so the existing full-read crop runs unchanged (#1071). The returned crop is identical either
         way; the difference is a side effect on the *receiver*, which the shortcut skips — a crop
-        that declines stamps the variable's CRS onto its backing raster, and may materialize the
-        multidim view, so a subsequent operation finds a raster that has already been fixed up. A
-        crop that takes the shortcut leaves the receiver untouched.
+        that declines reads the variable into memory and stamps its CRS on it, so a subsequent
+        operation finds a raster that has already been fixed up. A crop that takes the shortcut
+        leaves the receiver untouched. A polygon is brought into the CRS of the variable before.
 
         Args:
             mask: The resolved polygon/raster mask to crop with.
@@ -694,8 +694,14 @@ class _Selection(_Engine["NetCDFBase"]):
             # remote store means fetching the entire variable to clip a few cells. This has to run
             # *before* the CRS stamping below, because materializing drops the root-group reference
             # the windowed read needs — and the windowed raster carries the CRS already (#1071).
+            if isinstance(mask, gpd.GeoDataFrame):
+                # As the warp does. A window is only chosen for a mask in the CRS of the variable.
+                mask = _Spatial._cutline_in_source_crs(nc, mask)
             source = self._mask_window_source(mask)
             if source is None:
+                # The warp reads the view part by part. GDAL cannot read every part of a reversed
+                # one, and is up to 50 times slower where the file stores its steps last.
+                nc._materialize_md_view()
                 self._stamp_crs()
                 source = nc
             # `nc.spatial.crop` is the base Dataset affine crop — exactly what the
@@ -719,15 +725,9 @@ class _Selection(_Engine["NetCDFBase"]):
         # MDArray view, or a wrap_longitude/materialized MEM raster) carries no projection
         # string; without it GDAL's cutline warp warns ("the input vector layer has a SRS,
         # but the source raster dataset does not") and — for a cutline in a different CRS —
-        # would clip the wrong region. The driver-less MDArray view does not persist
-        # SetProjection, so materialize it first (that path reads it fully anyway).
-        # See issue #629.
+        # would clip the wrong region. See issue #629.
         if nc.epsg and nc._raster is not None and not nc._raster.GetProjection():
-            wkt = sr_from_epsg(int(nc.epsg)).ExportToWkt()
-            nc._raster.SetProjection(wkt)
-            if not nc._raster.GetProjection():
-                nc._materialize_md_view()
-                nc._raster.SetProjection(wkt)
+            nc._write_projection(sr_from_epsg(int(nc.epsg)).ExportToWkt())
 
     def _mask_window_source(self, mask: Any) -> Dataset | None:
         """A `Dataset` over just the mask's window, read straight from the MDArray.
@@ -742,9 +742,9 @@ class _Selection(_Engine["NetCDFBase"]):
 
         Declines (returns ``None``, leaving the caller to crop the full variable) whenever the
         shortcut is not provably equivalent: a rotated or degenerate affine, a mask whose CRS is
-        not known to equal the raster's (whose cutline the warp must reproject), non-finite mask
-        bounds, a mask that misses the grid, a window that is not appreciably smaller than the
-        variable, or a read the MDArray cannot serve.
+        not known to equal the raster's (as of a raster, for a polygon has been brought over),
+        non-finite mask bounds, a mask that misses the grid, a window that is not appreciably
+        smaller than the variable, or a read the MDArray cannot serve.
 
         Args:
             mask: The resolved mask the crop will clip with — a `FeatureCollection`, a bare

@@ -59,7 +59,10 @@ def _area(epsg):
 
 
 class TestCRSFromTheAxes:
-    """A variable can know its CRS although its raster declares no projection (#2156)."""
+    """A variable can know its CRS although its raster declares no projection (#2156).
+
+    One that is set is written on the raster (#2176).
+    """
 
     @staticmethod
     def _variable(declared):
@@ -100,7 +103,7 @@ class TestCRSFromTheAxes:
         """Only the default of `crop` gave it back, right or wrong."""
         variable, expected = self._variable(declared), declared or 4326
         assert variable.epsg == expected
-        assert not variable.raster.GetProjection()
+        assert bool(variable.raster.GetProjection()) is (declared is not None)
         result = operation(variable)
         assert result.epsg == expected
         area = FeatureCollection.from_bbox((20, -50, 100, 50), epsg=expected)

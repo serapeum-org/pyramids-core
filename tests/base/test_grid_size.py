@@ -8,9 +8,10 @@ parameter has no default.
 
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
-from pyramids.base._grid import grid_size
+from pyramids.base._grid import cell_step, grid_size
 
 pytestmark = pytest.mark.core
 
@@ -132,3 +133,35 @@ class TestGridSizeWithNonFiniteSpans:
         """
         with pytest.raises((ValueError, OverflowError)):
             grid_size(span, 10.0, (1.0, 1.0), max_px=None)
+
+
+class TestCellStep:
+    """One step that fits a whole axis (#2172)."""
+
+    @pytest.mark.parametrize(
+        ("centres", "expected"),
+        [
+            ([0.5, 1.5, 2.5], 1.0),
+            ([40.0, 30.0, 19.0, 7.0], -11.0),
+            ([7.0, 19.0, 30.0, 40.0], 11.0),
+            ([170.0, 175.0, -180.0, -175.0], 5.0),
+            ([3.0, 3.0, 4.0], 0.0),
+            ([1.0, 2.0], 1.0),
+        ],
+        ids=[
+            "equal",
+            "descends",
+            "ascends",
+            "crosses the seam",
+            "stands still",
+            "two cells",
+        ],
+    )
+    def test_the_step(self, centres, expected):
+        """The mean one, or the first one where the axis goes up and down."""
+        assert cell_step(centres) == expected
+
+    def test_labels_of_low_precision(self):
+        """The rounding of float32 adds up when the first step is taken, and not in the mean."""
+        centres = (50.0 + 0.1 * np.arange(1000)).astype("float32")
+        assert cell_step(centres) == pytest.approx(0.1, abs=1e-8)
