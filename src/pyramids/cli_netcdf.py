@@ -63,7 +63,7 @@ def _cmd_nc_info(args: argparse.Namespace) -> int:
         nc.info(report)
         print(report.getvalue(), end="")
     else:
-        time_var = nc.get_time_variable()
+        time_var = nc.get_time_variable() or []
         bounds = nc._map_bounds()
         payload = {
             "path": args.file,
@@ -71,7 +71,7 @@ def _cmd_nc_info(args: argparse.Namespace) -> int:
             "dimensions": dict(nc.dimension_sizes),
             "epsg": nc.epsg,
             "bounds": None if bounds is None else [json_safe(edge) for edge in bounds],
-            "time_steps": 0 if not time_var else len(time_var),
+            "time_steps": len(time_var),
             "time_start": None if not time_var else time_var[0],
             "time_end": None if not time_var else time_var[-1],
         }
