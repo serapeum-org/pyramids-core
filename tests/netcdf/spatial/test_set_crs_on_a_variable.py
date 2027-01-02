@@ -140,6 +140,16 @@ class TestTheVariableItself:
         assert t.copy().epsg == 32636
         np.testing.assert_array_equal(t.read_array(), VALUES)
 
+    def test_the_file_is_let_go_once_it_is_read(self, tmp_path):
+        """Windows deletes no file that is open, and the variable needs it no longer."""
+        store = _file_from_the_south(tmp_path / "source.nc")
+        t = store.get_variable("t")
+        t.spatial.set_crs(epsg=32636)
+        t.copy()
+        store.close()
+        (tmp_path / "source.nc").unlink()
+        np.testing.assert_array_equal(t.read_array(), VALUES)
+
     def test_the_last_one_counts(self, variable):
         """Setting another one afterwards replaces it."""
         variable.spatial.set_crs(epsg=32635)

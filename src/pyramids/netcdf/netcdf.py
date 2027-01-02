@@ -10055,7 +10055,9 @@ class NetCDFBase(CFHistoryMixin, Dataset):
         if self._raster is getattr(self, "_store_raster", None):
             self._store_raster = mem
         self._raster = mem
-        # The MEM copy owns its data; drop the SWIG views that backed the AsClassicDataset.
+        # The MEM copy owns its data; drop the SWIG views that backed the AsClassicDataset, which
+        # keep the file open.
+        self._view_source = None
         self._gdal_md_arr_ref = None
         self._gdal_rg_ref = None
         self._stored_array = None
