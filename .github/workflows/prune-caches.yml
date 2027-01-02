@@ -34,12 +34,9 @@ on:
         required: false
         default: false
 
-# Least privilege: write on the cache API, and the read the pixi.lock checkout below needs.
-# No untrusted checkout happens here and nothing writes a cache, so neither half of the
-# CodeQL cache-poisoning rule applies (#1717).
-permissions:
-  contents: read
-  actions: write
+# Least privilege: the workflow as a whole gets nothing, and each job asks for what it needs. With more
+# than one job in the file, zizmor rejects a write permission for the whole workflow.
+permissions: {}
 
 concurrency:
   group: prune-caches
@@ -50,6 +47,12 @@ jobs:
     name: prune superseded pixi caches
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Write on the cache API, and the read the pixi.lock checkout below needs. No untrusted
+    # checkout happens here and nothing writes a cache, so neither half of the CodeQL
+    # cache-poisoning rule applies (#1717).
+    permissions:
+      contents: read
+      actions: write
     steps:
       # pixi.lock is required, not incidental: the script hashes it to learn which cache
       # generation is current. Without the checkout there is nothing to compare against.
@@ -86,3 +89,16 @@ jobs:
           set -euo pipefail
           gh api "repos/${GITHUB_REPOSITORY}/actions/cache/usage" \
               --jq '"\(.active_caches_count) caches, \(.active_caches_size_in_bytes) bytes"'
+
+  report-failure:
+    # Nobody waits for the daily run, so a failure opens an issue (#2187). See report-failure.yml.
+    # Only a scheduled run: one started by hand has somebody watching it.
+    needs: [prune]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'schedule'
+      && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    permissions:
+      issues: write
+    uses: ./.github/workflows/report-failure.yml # zizmor: ignore[self-repository] ./ lets actionlint check inputs
+    with:
+      title: "ci: the daily cache prune fails"

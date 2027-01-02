@@ -45,9 +45,11 @@ module -- each one fails if the change that introduced it is reverted.
 6. Every test step of `tests.yml` must run in parallel. A step without `-n auto` still passes, only
    slower, and it was one such step that brought the Windows jobs to 44 of their 45 minutes.
 
-7. A failure of `tests.yml` on `main` must open an issue. Nobody waits for that run, and `main` once
-   stayed red for five days. The job that reports it has to wait for every other job, or a new one can
-   fail without a word.
+7. A run that nobody watches must open an issue when it goes wrong: `tests.yml` on `main`, and each
+   scheduled workflow. `main` once stayed red for five days, and the weekly live tests ran out of
+   time three weeks in a row, unseen (#2187). The job that reports it has to wait for every other
+   job, or a new one can fail without a word -- and an alarm that does not ring looks the same as
+   nothing being wrong.
 """
 
 from __future__ import annotations
@@ -69,6 +71,18 @@ _BENCHMARKS = _REPO_ROOT / ".github" / "workflows" / "benchmarks.yml"
 _PRE_COMMIT = _REPO_ROOT / ".pre-commit-config.yaml"
 _LINT_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "lint.yml"
 _TESTS_WORKFLOW = _REPO_ROOT / ".github" / "workflows" / "tests.yml"
+_WORKFLOWS = _REPO_ROOT / ".github" / "workflows"
+_REPORT_FAILURE = _WORKFLOWS / "report-failure.yml"
+# Each workflow nobody watches, the job that reports it, and the part of its condition that says
+# when: a run on `main` for the test suite, a scheduled run for the rest.
+_REPORTED = {
+    "tests.yml": ("report-red-main", "github.ref == 'refs/heads/main'"),
+    "live-tests.yml": ("report-failure", "github.event_name == 'schedule'"),
+    "icu-pin-check.yml": ("report-failure", "github.event_name == 'schedule'"),
+    "prune-caches.yml": ("report-failure", "github.event_name == 'schedule'"),
+}
+# Scheduled, and opens no issue by decision (#2187).
+_SCHEDULED_WITHOUT_A_REPORT = {"pip-audit.yml"}
 _TAGGED_REV = re.compile(r"^v\d+\.\d+\.\d+$")
 
 # pure-wheel-test.yml carries the `# python-matrix` marker on a `python-version: [...]` line, so
@@ -621,7 +635,8 @@ class TestEveryTestStepRunsInParallel:
         steps = {
             f"{job}: {step['name']}": _commands(step["run"])
             for job, definition in jobs.items()
-            for step in definition["steps"]
+            # A job that calls another workflow has no steps of its own.
+            for step in definition.get("steps", [])
             if re.search(r"\b(pytest|interop-tests|notebooks)\b", step.get("run", ""))
         }
         assert len(steps) >= 6, f"expected the six test steps, found {sorted(steps)}"
@@ -631,25 +646,80 @@ class TestEveryTestStepRunsInParallel:
         assert not serial, f"these steps run one test at a time: {serial}"
 
 
-class TestARedMainIsReported:
-    """`tests.yml` opens an issue when one of its jobs fails on `main`."""
+class TestARunNobodyWatchesIsReported:
+    """`tests.yml` on `main` and each scheduled workflow open an issue when one of their jobs fails."""
 
-    def test_the_report_waits_for_every_other_job(self):
-        """`report-red-main` needs all the other jobs, and runs only when one went wrong on `main`.
+    @staticmethod
+    def _report_job(workflow: str) -> tuple[dict, dict]:
+        """Return all the jobs of a workflow, and the one that reports a failure."""
+        jobs = yaml.safe_load((_WORKFLOWS / workflow).read_text(encoding="utf-8"))[
+            "jobs"
+        ]
+        name = _REPORTED[workflow][0]
+        assert name in jobs, (
+            f"{workflow} has no `{name}` job: its failures are reported to nobody"
+        )
+        return jobs, jobs[name]
+
+    @pytest.mark.parametrize("workflow", sorted(_REPORTED))
+    def test_the_report_waits_for_every_other_job(self, workflow: str):
+        """The report needs all the other jobs, and runs only when one went wrong in a run nobody watches.
 
         Test scenario:
             GitHub records a job that runs out of time as `cancelled`, and `failure()` does not see it.
-            A Windows job on `main` once ended that way, in a run without a single failed job.
+            The weekly live tests ended that way three times, in runs without a single failed job.
         """
-        jobs = yaml.safe_load(_TESTS_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
-        assert "report-red-main" in jobs, "a failure on main is reported to nobody"
-        report = jobs["report-red-main"]
-        assert set(report["needs"]) == set(jobs) - {"report-red-main"}
-        for part in (
-            "github.ref == 'refs/heads/main'",
-            "contains(needs.*.result, 'failure')",
-            "contains(needs.*.result, 'cancelled')",
-            "!cancelled()",
-        ):
-            assert part in report["if"], f"the report does not ask for `{part}`"
+        jobs, report = self._report_job(workflow)
+        name, when = _REPORTED[workflow]
+        needs = report["needs"]
+        assert set([needs] if isinstance(needs, str) else needs) == set(jobs) - {name}
+        went_wrong = "contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')"
+        expected = f"${{{{ !cancelled() && {when} && ({went_wrong}) }}}}"
+        assert " ".join(report["if"].split()) == expected, (
+            f"the report of {workflow} does not run exactly when a job went wrong"
+        )
         assert report["permissions"] == {"issues": "write"}
+        assert report["uses"] == f"./.github/workflows/{_REPORT_FAILURE.name}"
+
+    def test_every_scheduled_workflow_reports_a_failure(self):
+        """A workflow with a `schedule` trigger either reports a failure or is listed as an exception."""
+        scheduled = {
+            workflow.name
+            for workflow in _WORKFLOWS.glob("*.yml")
+            if "schedule" in _triggers(workflow)
+        }
+        silent = scheduled - set(_REPORTED) - _SCHEDULED_WITHOUT_A_REPORT
+        assert not silent, (
+            f"{sorted(silent)} run on a schedule and report a failure to nobody. Call "
+            f"{_REPORT_FAILURE.name} from them, or list them in `_SCHEDULED_WITHOUT_A_REPORT` "
+            f"with the reason."
+        )
+
+    def test_each_report_has_its_own_title(self):
+        """The issue title names the workflow, so two reports never share one."""
+        titles = [
+            self._report_job(workflow)[1]["with"]["title"]
+            for workflow in sorted(_REPORTED)
+        ]
+        assert len(set(titles)) == len(titles), (
+            f"two workflows report under one title: {titles}"
+        )
+
+    def test_the_job_that_runs_the_script_may_write_issues(self):
+        """The called job asks for `issues: write`: the grant of its caller is only an upper limit."""
+        jobs = yaml.safe_load(_REPORT_FAILURE.read_text(encoding="utf-8"))["jobs"]
+        assert jobs["report"]["permissions"] == {"issues": "write"}
+
+    def test_the_open_issue_is_found_by_its_whole_title(self):
+        """The script compares the whole title, so a comment cannot land in a similar issue.
+
+        Test scenario:
+            A search for part of the title of an open issue returned that issue, and it missed an
+            issue opened five seconds before. So the script lists the open issues instead.
+        """
+        report = yaml.safe_load(_REPORT_FAILURE.read_text(encoding="utf-8"))["jobs"][
+            "report"
+        ]
+        script = report["steps"][0]["run"]
+        assert "select(.title == env.TITLE)" in script
+        assert "--search" not in script, "a search misses an issue opened seconds ago"

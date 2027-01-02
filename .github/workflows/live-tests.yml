@@ -54,3 +54,16 @@ jobs:
 
       - name: Run live + vfs tests (real external services)
         run: pixi run -e dev pytest -vvv -sv -m "live or vfs" tests/
+
+  report-failure:
+    # Nobody waits for the weekly run, so a failure opens an issue (#2187). See report-failure.yml.
+    # Only a scheduled run: one started by hand has somebody watching it.
+    needs: [live]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'schedule'
+      && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    permissions:
+      issues: write
+    uses: ./.github/workflows/report-failure.yml # zizmor: ignore[self-repository] ./ lets actionlint check inputs
+    with:
+      title: "ci: the weekly live tests fail"

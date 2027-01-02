@@ -290,23 +290,8 @@ jobs:
     if: >-
       ${{ !cancelled() && github.ref == 'refs/heads/main'
       && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
     permissions:
       issues: write
-    steps:
-      - name: Open or update the issue
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          TITLE: "ci: the test suite fails on main"
-        run: |
-          body="The run for ${GITHUB_SHA::9} failed, or ran out of time: ${RUN_URL}"
-          number=$(gh issue list --state open --search "in:title \"${TITLE}\"" \
-            --json number --jq '.[0].number // empty')
-          if [[ -n "${number}" ]]; then
-            gh issue comment "${number}" --body "${body}"
-          else
-            gh issue create --title "${TITLE}" --body "${body}"
-          fi
+    uses: ./.github/workflows/report-failure.yml # zizmor: ignore[self-repository] ./ lets actionlint check inputs
+    with:
+      title: "ci: the test suite fails on main"
